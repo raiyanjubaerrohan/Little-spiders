@@ -130,7 +130,6 @@ class Symanticizer:
 
         node = self.cur_node
 
-        self.exp_type = node.value.sp_type
         self.cur_node = node.expr
         expr = self.simanticize()
         if expr == T_POISON:
@@ -158,7 +157,7 @@ class Symanticizer:
         if res_lhs == T_POISON:
             return T_POISON
 
-        if self.exp_type == "int8 ptr":
+        if res_lhs.sp_type == "int8 ptr":
             self.diagctx.emit(Diagnostics(
                 "we can not do any operation with strings, but you have "
                 "somehow put a operation after it.",
@@ -174,7 +173,7 @@ class Symanticizer:
         if res_rhs == T_POISON:
             return T_POISON
 
-        if self.exp_type == "int8 ptr":
+        if res_rhs.sp_type == "int8 ptr":
             self.diagctx.emit(Diagnostics(
                 "we can not do any operation with strings, but you have "
                 "somehow put a operation before it.",
@@ -185,10 +184,9 @@ class Symanticizer:
             return T_POISON
 
         ty_lhs, ty_rhs = self.align_type(res_lhs, res_rhs)
-        # this will set self.exp_type automatically
 
         opNode = optype(tree.value, ty_lhs, ty_rhs, tree.span)
-        opNode.sp_type = self.exp_type
+        opNode.sp_type = ty_lhs.sp_type  # or ty_rhs
 
         return opNode
 
@@ -671,7 +669,7 @@ class Symanticizer:
         # we assume that target is the expr node
         # and self.cur_node is the previous node
 
-        if self.cur_node.sp_type in Container(0, "", "base"):
+        if self.cur_node.sp_type in Container(0, "", "base", None):
             return target
 
         # else
