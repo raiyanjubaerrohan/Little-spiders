@@ -34,7 +34,7 @@ from llvmlite.ir import (
 )
 
 from diagnostical import Diagnostics
-from utils import T_POISON, Symbol
+from utils import T_POISON
 
 type_casting = {
     "double": {
@@ -251,7 +251,7 @@ class Symanticizer:
         elif isinstance(self.cur_node, VarFetchNode):
             self.exp_type = self.cur_node.value.llvm_type
             self.cur_node.llvm_type = self.exp_type
-            
+
             return self.cur_node
 
         elif isinstance(self.cur_node, (NegNode, NotNode)):
@@ -298,7 +298,7 @@ class Symanticizer:
             self.cur_node.span,
             _help="if you are developer, please check it yourself."
         ))
-        
+
         return T_POISON
 
     def simanticize_callNode(self) -> CallNode | str:

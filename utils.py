@@ -115,7 +115,7 @@ def get_generator():
         yield "stringno"+str(n)
         n += 1
 
-    raise StopIteration
+    return StopIteration
 
 names = get_generator()
 
@@ -134,7 +134,7 @@ class Context:
         # only for loops
         self.cond_block = None
         self.should_stop = False
-        
+
         # will be added later on
 
     def add_func_entry(self, name, ptr, ret_type, params_type, var_arg):

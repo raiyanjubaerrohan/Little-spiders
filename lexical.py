@@ -276,7 +276,6 @@ class Lexer:
             pos,
             smsg="currect this"
         ))
-        
         return None
 
     def makeNumber(self):

@@ -18,13 +18,7 @@ from utils import (
     Symbol,
 )
 
-from llvmlite.ir import (
-    IntType,
-    Constant,
-    ArrayType,
-    IRBuilder,
-    GlobalVariable,
-)
+from llvmlite import ir
 
 from diagnostical import Span
 from lexical import Token
@@ -72,7 +66,7 @@ class NegNode(Node):
 
             raise CodegenError(f"unknown type {llvm_type} for negation operation")
 
-        elif llvm_type in ("double", "float"):
+        if llvm_type in ("double", "float"):
             ctx.suc_value = ctx.builder.fneg(llvm_res)
 
         else:
@@ -108,7 +102,7 @@ class ConstantNode(Node):
 
 
     def codegen(self, ctx) -> Context:
-        ctx.suc_value = Constant(self.llvm_type, self.value)
+        ctx.suc_value = ir.Constant(self.llvm_type, self.value)
 
         return ctx
 
@@ -121,7 +115,7 @@ class BitNode(Node):
         return f"Bit({self.value})"
 
     def codegen(self, ctx) -> Context:
-        ctx.suc_value = Constant(self.llvm_type, self.value)
+        ctx.suc_value = ir.Constant(self.llvm_type, self.value)
 
         return ctx
 
@@ -136,15 +130,15 @@ class StringNode(Node):
     def codegen(self, ctx: Context) -> Context:
         str_value = self.value + '\0'
         #ensuring the null terminator
-        
-        zero = Constant(IntType(32), 0)
+
+        zero = ir.Constant(ir.IntType(32), 0)
 
         str_name = name_generator()
-        str_type = ArrayType(IntType(8), len(str_value))
-        global_str = GlobalVariable(ctx.module, str_type, str_name)
+        str_type = ir.ArrayType(ir.IntType(8), len(str_value))
+        global_str = ir.GlobalVariable(ctx.module, str_type, str_name)
 
         global_str.global_constant = True
-        global_str.initializer = Constant(str_type, bytearray(str_value, "utf-8"))
+        global_str.initializer = ir.Constant(str_type, bytearray(str_value, "utf-8"))
 
         global_str.linkage = 'private'
         ctx.suc_value = ctx.builder.gep(global_str, [zero, zero])
@@ -166,7 +160,7 @@ class BinOpNode(Node):
         ls = self.lhs.codegen(ctx).suc_value
         rs = self.rhs.codegen(ctx).suc_value
 
-        if isinstance(self.llvm_type, IntType):
+        if isinstance(self.llvm_type, ir.IntType):
 
             if self.value == T_ADD:
                 ctx.suc_value = ctx.builder.add(ls, rs)
@@ -304,11 +298,17 @@ class BitOpNode(Node):
 
         return ctx
 
-class CastFloToInt(Node):
-    def __init__(self, value: Node, casting_type, span: Span):
+# the casters
+class _Cast(Node):
+    def __init__(self, value, casting_type, span):
         super().__init__(value, span)
+        self.type = casting_type
         self.llvm_type = getCurrectType(casting_type)
-        self.type = casting_type #the llvm int type, for fexibility
+
+    def codegen(self, ctx):
+        return ctx
+
+class CastFloToInt(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fptosi(
@@ -322,11 +322,7 @@ class CastFloToInt(Node):
         return f"CastFloToInt({self.value})"
 
 
-class CastIntToFlo(Node):
-    def __init__(self, value: Node, casting_type,  span: Span):
-        super().__init__(value, span)
-        self.llvm_type = getCurrectType(casting_type)
-        self.type = casting_type
+class CastIntToFlo(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.sitofp(
@@ -340,11 +336,7 @@ class CastIntToFlo(Node):
         return f"CastIntToFlo({self.value})"
 
 
-class CastIntLow(Node):
-    def __init__(self, value: Node, casting_type, span: Span):
-        super().__init__(value, span)
-        self.llvm_type = getCurrectType(casting_type)
-        self.type = casting_type # the actual llvm type
+class CastIntLow(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.trunc(
@@ -358,11 +350,7 @@ class CastIntLow(Node):
         return f"CastIntLow({self.value} to {self.type})"
 
 
-class CastIntHigh(Node):
-    def __init__(self, value: Node, casting_type, span: Span):
-        super().__init__(value, span)
-        self.llvm_type = getCurrectType(casting_type)
-        self.type = casting_type
+class CastIntHigh(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.sext(
@@ -375,11 +363,7 @@ class CastIntHigh(Node):
     def __repr__(self):
         return f"CastIntHigh({self.value} to {self.type})"
 
-class CastFloLow(Node):
-    def __init__(self, value: Node, casting_type, span: Span):
-        super().__init__(value, span)
-        self.llvm_type = getCurrectType(casting_type)
-        self.type = casting_type
+class CastFloLow(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fptrunc(
@@ -392,11 +376,7 @@ class CastFloLow(Node):
     def __repr__(self):
         return f"CastFloLow({self.value} to {self.type})"
 
-class CastFloHigh(Node):
-    def __init__(self, value: Node, casting_type, span: Span):
-        super().__init__(value, span)
-        self.llvm_type = getCurrectType(casting_type)
-        self.type = casting_type
+class CastFloHigh(_Cast):
 
     def codegen(self, ctx) -> Context :
         ctx.suc_value = ctx.builder.fpext(
@@ -537,7 +517,7 @@ class ContinueNode(Node):
 
         ctx.should_stop = True
         ctx.builder.branch(ctx.cond_block) # dead
-        
+
         return ctx
 
 # this starts a new origin
@@ -590,7 +570,7 @@ class IfElseBlock(DefaultBlock):
 
         # replacing builder
         # building then body
-        ctx.builder = IRBuilder(then_block)
+        ctx.builder = ir.IRBuilder(then_block)
 
         # reserving
         merg = ctx.if_merge_block
@@ -610,11 +590,11 @@ class IfElseBlock(DefaultBlock):
         ctx.should_stop = False
 
         # replace the builder for else
-        ctx.builder = IRBuilder(else_block)
+        ctx.builder = ir.IRBuilder(else_block)
         ctx = self.else_block.codegen(ctx)
 
         # replace the builder for merge block
-        ctx.builder = IRBuilder(ctx.if_merge_block)
+        ctx.builder = ir.IRBuilder(ctx.if_merge_block)
 
         return ctx
 
@@ -673,12 +653,12 @@ class WhileBlock(DefaultBlock):
 
         # eval condition
         ctx.builder.branch(cond_block) # this builder is dead
-        ctx.builder = IRBuilder(cond_block)
+        ctx.builder = ir.IRBuilder(cond_block)
         ans = self.cond.codegen(ctx).suc_value
 
         # now branching according to result
         ctx.builder.cbranch(ans, body_block, else_block) # dead
-        ctx.builder = IRBuilder(body_block)
+        ctx.builder = ir.IRBuilder(body_block)
 
         # some preseving before body eval
         pre_cond_block = ctx.cond_block
@@ -702,13 +682,75 @@ class WhileBlock(DefaultBlock):
         ctx.should_stop = False
         ctx.if_merge_block = None # the child if should be over, logicall
 
-        ctx.builder = IRBuilder(else_block)
+        ctx.builder = ir.IRBuilder(else_block)
         ctx = self.else_block.codegen(ctx)
 
-        ctx.builder = IRBuilder(ctx.merge_block)
-        
+        ctx.builder = ir.IRBuilder(ctx.merge_block)
+
         # restoring the previous stuffs
         ctx.cond_block = pre_cond_block
         ctx.merge_block = pre_merge_block
 
         return ctx
+
+
+# a new type of nodes
+class BaseType:
+    def __init__(self, value, span: Span):
+        self.value = value
+        self.span = span
+
+    def __repr__(self):
+        return "base"
+
+    def get_type(self) -> ir.Type :
+        return ir.Type()
+
+class IntType(BaseType):
+    def __init__(self, value: int, span: Span):
+        super().__init__(value, span)
+
+    def __repr__(self):
+        return "int"+str(self.value)
+
+    def get_type(self) -> ir.IntType :
+        return ir.IntType(self.value)
+
+class FloatType(BaseType):
+    def __init__(self, value: int, span: Span):
+        super().__init__(value, span)
+
+    def __repr__(self):
+        return "float"+str(self.value)
+
+    def get_type(self) -> ir.FloatType | ir.DoubleType:
+        if self.value == 32:
+            return ir.FloatType()
+
+        if self.value == 64:
+            return ir.DoubleType()
+
+        raise CodegenError("there is nothing called float"+str(self.value))
+
+class PointerType(BaseType):
+    def __init__(self, value: BaseType, span):
+        super().__init__(value, span)
+
+    def __repr__(self):
+        return repr(self.value)+" ptr"
+
+    def get_type(self) -> ir.PointerType :
+        return self.value.get_type().as_pointer()
+
+class ArrayType(BaseType):
+    def __init__(self, value: BaseType, count: Node, span):
+        super().__init__(value, span)
+        self.count = count
+
+    def __repr__(self):
+        return f"{self.value} [{self.count}]"
+
+    def get_type(self) -> ir.ArrayType:
+        return ir.ArrayType(self.value.get_type(), self.count)
+
+

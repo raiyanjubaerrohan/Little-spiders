@@ -80,7 +80,7 @@ class DiagContext:
 
         for s in self.seen:
             end_len = len(str(s.span.end[0]+1))
-            
+
             print(f"compile time error[{s.rule}]: {s.msg}")
             print(' '*end_len + '|')
             render_text(self.src, s, end_len)
@@ -105,7 +105,7 @@ def render_text(src, diag, end_len):
 
         # the indicator
         print(' '*(end_len) + '|', end='')
-        
+
         for col in range(len(src[row])):
 
             if src[row][col] == '\t':
@@ -123,4 +123,4 @@ def render_text(src, diag, end_len):
             print(" ",diag.smsg, end='')
 
         print()
-    return
+    # return

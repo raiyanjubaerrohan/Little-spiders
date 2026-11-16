@@ -18,6 +18,11 @@ from nodes import (
     DefaultBlock,
     ElseBlock,
     WhileBlock,
+    BaseType,
+    IntType,
+    FloatType,
+    PointerType,
+    ArrayType,
 )
 
 from utils import (
@@ -35,6 +40,8 @@ from utils import (
     T_LPAN1,
     T_RPAN2,
     T_LPAN2,
+    T_RPAN3,
+    T_LPAN3,
     T_COLON,
     T_COMMA,
     T_ADD,
@@ -55,7 +62,6 @@ class Parser:
         self.cur_tok = None
         self.cur_pos = 0
         self.EOE = [T_EOS]
-        self.cache: list[tuple[int, Node | DefaultBlock]] = []
         self.indent = 0
         self.diagctx = diagctx
         self.start_pos = None
@@ -76,7 +82,7 @@ class Parser:
     def expr(self, min_bp = 0) -> Node | None:
 
         left = self.factor()
-        if not left or left == T_POISON: return
+        if left is None or left == T_POISON: return
         if left == "theend": return left
 
         while self.cur_tok not in self.EOE:
@@ -99,7 +105,7 @@ class Parser:
                 return "theend"
 
             right = self.expr(rbp)
-            if not right or right == T_POISON: return
+            if right is None or right == T_POISON: return
             if right == "theend": return right
 
             if lbp in (7,9):
@@ -127,7 +133,7 @@ class Parser:
 
         while True:
             self.start_pos = self.cur_tok.pos
-            
+
             if self.cur_tok.type in (T_ADD, T_SUB):
 
                 if self.cur_tok == T_SUB: layers.append((NegNode, self.start_pos))
@@ -182,46 +188,20 @@ class Parser:
 
             elif self.cur_tok == T_LPAN1:
 
-                if self.next_tok():
-                    self.diagctx.emit(Diagnostics(
-                        "the parser is expecting more tokens to build a tree",
-                        "P0337",
-                        self.start_pos
-                    ))
-                    return "theend"
+                res = self.parse_since_lpan1()
+                if res is None or res in (T_POISON, "theend"): return res
 
-                # we have no choice
-                res = self.expr()
-                if res == "theend": return res
+                layers.append((res, 0))
 
-                if self.cur_tok == T_RPAN1:
-                    end_pos = self.cur_tok.pos
+                # a leaf node, so breaking the loop
+                break
 
-                    if self.next_tok():
-                        self.diagctx.emit(Diagnostics(
-                            "Expected at least a semicolon to end the expression",
-                            "P0334",
-                            self.start_pos + end_pos
-                        ))
-                        return "theend"
-
-                    layers.append((res, 0))
-                    break
-
-                else:
-                    self.diagctx.emit(Diagnostics(
-                        "found no closing paranthisis!",
-                        "P0459",
-                        self.start_pos + self.cur_tok.pos
-                    ))
-                    return
-            else:
-                self.diagctx.emit(Diagnostics(
-                    f"unknown prefix or operand {self.cur_tok}!",
-                    "P0503",
-                    self.cur_tok.pos
-                ))
-                return
+            # else
+            self.diagctx.emit(Diagnostics(
+                f"unknown prefix or operand {self.cur_tok}!",
+                "P0503",
+                self.cur_tok.pos
+            ))
 
         # now, rebuilding the tree
 
@@ -238,11 +218,44 @@ class Parser:
 
         return result
 
+    def parse_since_lpan1(self):
+
+        last_pos = self.cur_tok.pos
+        if self.next_tok():
+            self.diagctx.emit(Diagnostics(
+                "the parser is expecting more tokens to build a tree",
+                "P0337",
+                self.start_pos + last_pos
+            ))
+            return "theend"
+
+        res = self.expr()
+        if res == "theend": return res
+
+        if self.cur_tok == T_RPAN1:
+            end_pos = self.cur_tok.pos
+
+            if self.next_tok():
+                self.diagctx.emit(Diagnostics(
+                    f"we expected at least one of {self.EOE} to end this expression",
+                    "P0334",
+                    self.start_pos + end_pos
+                ))
+                return "theend"
+
+            return res
+
+        self.diagctx.emit(Diagnostics(
+            "found not closing parenthisis!",
+            "P0459",
+            self.start_pos + self.cur_tok.pos
+        ))
+
     def parse_literals(self) -> Node | str | None:
         # this function is forbidden to call self.factor or self.expr
 
         result = None
-    
+
         if self.cur_tok.typer in ("int", "float"):
             result = ConstantNode(
                 self.cur_tok.value,
@@ -273,7 +286,7 @@ class Parser:
             ))
 
         return result
-        
+
     def get_binding_power(self, op) -> tuple[int, int]:
 
         if op.type in (T_ADD, T_SUB):
@@ -300,10 +313,158 @@ class Parser:
 
         return 0, 0
 
+    def parse_types(self) -> BaseType | str:
+        result = None
+        statement_start = self.start_pos
+        self.start_pos = self.cur_tok.pos
+
+        while True:
+            # we should not wait for the loop to come back so every case starts with "if"
+            # every brance is sorted by most usages
+            if self.cur_tok.value == "int":
+
+                result = self.base_type_helper(
+                    IntType(32, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON: return T_POISON
+
+            if self.cur_tok.value == "char":
+
+                result = self.base_type_helper(
+                    IntType(8, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON: return T_POISON
+
+            if self.cur_tok.value == "short":
+
+                result = self.base_type_helper(
+                    IntType(16, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON: return T_POISON
+
+            if self.cur_tok.value == "long":
+                result = self.base_type_helper(
+                    IntType(64, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON: return T_POISON
+
+            if self.cur_tok.value == "float":
+
+                result = self.base_type_helper(
+                    FloatType(32, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON: return T_POISON
+
+            if self.cur_tok.value == "double":
+
+                result = self.base_type_helper(
+                    FloatType(64, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON: return T_POISON
+
+            if self.cur_tok.value == "ptr":
+
+                if result is not None:
+                    result = PointerType(result, result.span + self.cur_tok.pos)
+                else:
+                    self.diagctx.emit(Diagnostics(
+                        "we can not put a modifier at the start",
+                        "P0807",
+                        self.cur_tok.pos,
+                        _help="try putting int or other base type before it"
+                    ))
+                    return T_POISON
+
+                last_pos = self.cur_tok.pos
+                if self.next_tok():
+                    self.diagctx.emit(Diagnostics(
+                        "we expected at least a semicolon to end this expression",
+                        "P0334",
+                        statement_start + last_pos
+                    ))
+                    return T_POISON
+
+            if self.cur_tok == T_LPAN3:
+
+                # set up
+                start_pos = self.cur_tok.pos
+                pre_eoe = self.EOE
+                self.EOE = [T_RPAN3]
+
+                count = self.expr()
+                if count is None or count == T_POISON: return T_POISON
+
+                if self.cur_tok != T_RPAN3:
+                    self.diagctx.emit(Diagnostics(
+                        "we expected at least a ] to end the array element count parsing",
+                        "P0679",
+                        start_pos + self.cur_tok.pos
+                    ))
+                    return T_POISON
+
+                self.EOE = pre_eoe # restore
+
+                if result is not None:
+                    result = ArrayType(result, count, result.span + self.cur_tok.pos)
+                else:
+                    self.diagctx.emit(Diagnostics(
+                        "we can not put a modifier at the start of a type",
+                        "P0807",
+                        start_pos + self.cur_tok.pos
+                    ))
+                    return T_POISON
+
+                last_pos = self.cur_tok.pos
+                if self.next_tok():
+                    self.diagctx.emit(Diagnostics(
+                        "we expected at least a semicolon to end this expression",
+                        "P0334",
+                        statement_start + last_pos
+                    ))
+                    return T_POISON
+
+        return result if result is not None else T_POISON
+
+    def base_type_helper(self, base, is_res: bool, stmt_start):
+        # base is a instance of FloatType or IntType
+
+        # first the negative thing
+        if not is_res:
+            self.diagctx.emit(Diagnostics(
+                f"what are you planing for? we can not put '{self.cur_tok.value}' after a modifier",
+                "P0803",
+                self.start_pos + self.cur_tok.pos,
+                smsg=f"put this '{self.cur_tok.pos}' at the beginning or remove this"
+            ))
+            return T_POISON
+
+        last_pos = self.cur_tok.pos
+        if self.next_tok():
+            self.diagctx.emit(Diagnostics(
+                "we expected at least a semicolon to end this expression",
+                "P0334",
+                stmt_start + last_pos
+            ))
+            return T_POISON
+
+        return base
+
     def expect(self, *v, isType = True) -> Diagnostics | None:
 
         if isType:
-            if not self.cur_tok.type in v:
+            if self.cur_tok.type not in v:
                 return Diagnostics(
                     f"expected the type of {self.cur_tok} as one of this: {list(v)}, but got {self.cur_tok.type}",
                     "P0207",
@@ -311,7 +472,7 @@ class Parser:
                     smsg= f"replace it with one of this {list(v)} types"
                 )
         else:
-            if not self.cur_tok.value in v:
+            if self.cur_tok.value not in v:
                 return Diagnostics(
                     f"expected the value of {self.cur_tok} as one of this: {list(v)}, but got {self.cur_tok.value}",
                     "P0208",
@@ -367,7 +528,7 @@ class Parser:
                 return T_POISON
 
             var_type = self.cur_tok
-            
+
             if self.next_tok():
                 self.diagctx.emit(Diagnostics(
                     "the parser is excepting more tokens to build a tree",
@@ -385,7 +546,7 @@ class Parser:
                 ))
 
             var_expr = self.expr()
-            if not var_expr: return T_POISON
+            if var_expr is None: return T_POISON
             if var_expr == 'theend': return var_expr
 
         if err := self.expect(T_EOS):
@@ -425,7 +586,7 @@ class Parser:
             return "theend"
 
         expression = self.expr()
-        if not expression: return T_POISON
+        if expression is None: return T_POISON
         if expression == 'theend': return "theend"
 
         if err := self.expect(T_EOS):
@@ -451,7 +612,7 @@ class Parser:
         self.EOE = [T_LPAN2]
 
         cond_expr = self.expr()
-        if not cond_expr: cond_expr = T_POISON
+        if cond_expr is None: cond_expr = T_POISON
         elif cond_expr == 'theend': return cond_expr
 
         # adjusting the cond_expr
@@ -509,7 +670,7 @@ class Parser:
 
         pre_start_pos = self.start_pos
         self.start_pos = self.cur_tok.pos
-        
+
         nodes = self.parse_block()
         if nodes == "theend": return nodes
 
@@ -533,7 +694,7 @@ class Parser:
         self.EOE = [T_LPAN2]
 
         cond_expr = self.expr()
-        if not cond_expr: cond_expr = T_POISON
+        if cond_expr is None: cond_expr = T_POISON
         if cond_expr == "theend": return cond_expr
 
         # adjust the condition node
@@ -575,7 +736,7 @@ class Parser:
 
         wb.else_block = res
         wb.span += res.span
-        
+
         return wb
 
     def parse_call(self, iden) -> CallNode | str:
@@ -611,7 +772,7 @@ class Parser:
                     ))
 
                 res = self.expr()
-                if not res: res = T_POISON
+                if res is None: res = T_POISON
                 elif res == "theend": return res
 
                 params.append(res)
@@ -621,7 +782,7 @@ class Parser:
 
                 if self.cur_tok == T_COMMA:
                     last_pos = self.cur_tok.pos
-                    
+
                     if self.next_tok():
                         self.diagctx.emit(Diagnostics(
                             "we expected an expression after comma "
@@ -661,7 +822,7 @@ class Parser:
             return T_POISON
 
         last_pos = self.cur_tok.pos
-        
+
         if self.next_tok():
             self.diagctx.emit(Diagnostics(
                 "we expect a } at the end of a block but none were given",
@@ -671,9 +832,9 @@ class Parser:
 
         nodes = []
         pre_start_pos = self.start_pos
-        
+
         while self.cur_tok != T_RPAN2:
-        
+
             res = self.parse()
             if res == "theend":
                 self.diagctx.emit(Diagnostics(
@@ -725,20 +886,20 @@ class Parser:
             return self.parse_var()
 
         #if block entry point
-        elif self.cur_tok.value == "if":
+        if self.cur_tok.value == "if":
             return self.parse_if()
 
-        elif self.cur_tok.value == "while":
+        if self.cur_tok.value == "while":
             return self.parse_while()
 
-        elif self.cur_tok.value == "continue":
+        if self.cur_tok.value == "continue":
             return self.expect_eos(ContinueNode())
 
-        elif self.cur_tok.value == "break":
+        if self.cur_tok.value == "break":
             return self.expect_eos(BreakNode())
 
         #calling or assign entry point
-        elif self.cur_tok == T_IDEN:
+        if self.cur_tok == T_IDEN:
 
             iden_name = self.cur_tok
 
