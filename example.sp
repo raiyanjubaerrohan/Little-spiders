@@ -1,5 +1,3 @@
-let x = 20 + -30 + print("hell\n");
+let x: int [20];
+let y: char ptr ptr;
 
-x = 20 - x;
-
-print();

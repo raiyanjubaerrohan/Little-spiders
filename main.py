@@ -86,7 +86,7 @@ if diagctx.has_error():
     diagctx.render()
     sys.exit(1)
 
-if eof := parser.load(tokens):
+if parser.load(tokens):
     print("the given file is empty")
     sys.exit(0)
 
@@ -96,6 +96,13 @@ while running:
     # parse
     raw_ast = parser.parse()
     if raw_ast == "theend": break
+    print(raw_ast)
+    print(raw_ast.sp_type.get_type())
+
+    raw_ast = parser.parse()
+    print(raw_ast)
+    print(raw_ast.sp_type.get_type())
+    sys.exit(1)
 
     # resolve
     resolver.load(raw_ast, ctx)

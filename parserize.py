@@ -50,6 +50,7 @@ from utils import (
     T_DIV,
     T_MOD,
     T_POISON,
+    T_LITERAL,
 )
 
 from lexical import Token
@@ -318,7 +319,7 @@ class Parser:
         statement_start = self.start_pos
         self.start_pos = self.cur_tok.pos
 
-        while True:
+        while self.cur_tok not in self.EOE:
             # we should not wait for the loop to come back so every case starts with "if"
             # every brance is sorted by most usages
             if self.cur_tok.value == "int":
@@ -397,47 +398,70 @@ class Parser:
                     return T_POISON
 
             if self.cur_tok == T_LPAN3:
-
-                # set up
-                start_pos = self.cur_tok.pos
-                pre_eoe = self.EOE
-                self.EOE = [T_RPAN3]
-
-                count = self.expr()
-                if count is None or count == T_POISON: return T_POISON
-
-                if self.cur_tok != T_RPAN3:
-                    self.diagctx.emit(Diagnostics(
-                        "we expected at least a ] to end the array element count parsing",
-                        "P0679",
-                        start_pos + self.cur_tok.pos
-                    ))
-                    return T_POISON
-
-                self.EOE = pre_eoe # restore
-
-                if result is not None:
-                    result = ArrayType(result, count, result.span + self.cur_tok.pos)
-                else:
-                    self.diagctx.emit(Diagnostics(
-                        "we can not put a modifier at the start of a type",
-                        "P0807",
-                        start_pos + self.cur_tok.pos
-                    ))
-                    return T_POISON
-
-                last_pos = self.cur_tok.pos
-                if self.next_tok():
-                    self.diagctx.emit(Diagnostics(
-                        "we expected at least a semicolon to end this expression",
-                        "P0334",
-                        statement_start + last_pos
-                    ))
-                    return T_POISON
+                result = self.parse_array_type(result, statement_start)
+                if result == T_POISON: return T_POISON
 
         return result if result is not None else T_POISON
 
-    def base_type_helper(self, base, is_res: bool, stmt_start):
+    def parse_array_type(self, result, statement_start):
+
+        last_pos = self.cur_tok.pos
+        if self.next_tok():
+            self.diagctx.emit(Diagnostics(
+                "we expected at least a ] to close the array length "
+                "expression and then a semicolon to end this whole expression",
+                "P0337",
+                statement_start + last_pos
+            ))
+            return T_POISON
+
+        if self.cur_tok == T_RPAN3:
+            last_pos2 = self.cur_tok.pos
+            if self.next_tok():
+                self.diagctx.emit(Diagnostics(
+                    "we expected at least a semicolon to end this expression",
+                    "P0334",
+                    statement_start + last_pos2
+                ))
+                return T_POISON
+
+            return (ArrayType(result, 0, last_pos+last_pos2)
+                if result is not None else T_POISON)
+
+        if err := self.expect(T_LITERAL, isType=True):
+            self.diagctx.emit(err)
+            return T_POISON
+
+        count = self.cur_tok.value
+        self.next_tok()
+
+        if err := self.expect(T_RPAN3, isType=True):
+            self.diagctx.emit(err)
+            return T_POISON
+
+        last_pos = self.cur_tok.pos
+        if self.next_tok():
+            self.diagctx.emit(Diagnostics(
+                "we expected more tokens to parse a tree",
+                "P0337",
+                statement_start + last_pos
+            ))
+            return T_POISON
+
+        if result is not None:
+            result = ArrayType(result, count, result.span+last_pos)
+        else:
+            self.diagctx.emit(Diagnostics(
+                "we can not put a modifier at the start",
+                "P0807",
+                self.cur_tok.pos,
+                _help="try putting int or other base type before it"
+            ))
+            return T_POISON
+
+        return result
+
+    def base_type_helper(self, base, is_res: bool, stmt_start) -> BaseType | str:
         # base is a instance of FloatType or IntType
 
         # first the negative thing
@@ -518,23 +542,8 @@ class Parser:
                     self.start_pos + last_pos
                 ))
 
-            if err := self.expect(
-                "int", "char", "short", "bool", #integer types
-                "float", "double", #floating point types
-                "string", # fancy name for charptr
-                isType=False
-            ):
-                self.diagctx.emit(err)
-                return T_POISON
-
-            var_type = self.cur_tok
-
-            if self.next_tok():
-                self.diagctx.emit(Diagnostics(
-                    "the parser is excepting more tokens to build a tree",
-                    "P0337",
-                    self.start_pos + var_type.pos
-                ))
+            var_type = self.parse_types()
+            if var_type == T_POISON: return T_POISON
 
         if self.cur_tok == T_EQ:
             last_pos = self.cur_tok.pos
@@ -569,7 +578,7 @@ class Parser:
         varDecNode = VarDeclareNode(
             var_name.value,
             self.start_pos + last_pos,
-            var_type.value if var_type else 0,
+            var_type if var_type else None,
             var_expr if var_expr else ConstantNode(0, "int")
         )
 
