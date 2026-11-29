@@ -18,6 +18,7 @@ from nodes import (
     ElseBlock,
     CallNode,
     DefaultBlock,
+    _Cast,
     CastIntToFlo,
     CastFloToInt,
     CastIntHigh,
@@ -106,21 +107,21 @@ class Symanticizer:
     def simanticize_varDecNode(self) -> VarDeclareNode | str:
         varDec = self.cur_node
         self.cur_node = varDec.expr
-        self.exp_type = varDec.value.llvm_type
+        self.exp_type = varDec.value.sp_type
 
         expr = self.simanticize()
 
         self.cur_node = expr
-        comp_res = self.make_compatible(varDec.value.llvm_type, expr.llvm_type)
+        comp_res = self.make_compatible(varDec.value.sp_type, expr.sp_type)
 
         # return a fresh one
         newVarDec =  VarDeclareNode(
             varDec.value,
             varDec.span,
-            comp_res.llvm_type,
+            comp_res.sp_type,
             comp_res
         )
-        newVarDec.value.llvm_type = comp_res.llvm_type
+        newVarDec.value.sp_type = comp_res.sp_type
 
         return newVarDec
 
@@ -128,18 +129,18 @@ class Symanticizer:
 
         node = self.cur_node
 
-        self.exp_type = node.value.llvm_type
+        self.exp_type = node.value.sp_type
         self.cur_node = node.expr
         expr = self.simanticize()
 
         self.cur_node = expr
         comp_res = self.make_compatible(
-            node.value.llvm_type, expr.llvm_type
+            node.value.sp_type, expr.sp_type
         )
 
         # I do not need the right type,
         # because I have one in
-        # node.value.llvm_type
+        # node.value.sp_type
 
         return VarAssignNode(node.value, comp_res, node.span)
 
@@ -179,7 +180,7 @@ class Symanticizer:
         #this will set self.exp_type automatically
 
         opNode = optype(tree.value, ty_lhs, ty_rhs, tree.span)
-        opNode.llvm_type = self.exp_type
+        opNode.sp_type = self.exp_type
 
         return opNode
 
@@ -220,7 +221,7 @@ class Symanticizer:
 
         cmpNode = CompareNode(tree.value, ty_lhs, ty_rhs, tree.span)
 
-        cmpNode.llvm_type = "bool"
+        cmpNode.sp_type = "bool"
         cmpNode.mean_type = self.exp_type
 
         self.exp_type = "bool"
@@ -245,12 +246,12 @@ class Symanticizer:
             return self.simanticize_compareNode()
 
         elif isinstance(self.cur_node, (ConstantNode, BitNode)):
-            self.exp_type = self.cur_node.llvm_type
+            self.exp_type = self.cur_node.sp_type
             return self.cur_node
 
         elif isinstance(self.cur_node, VarFetchNode):
-            self.exp_type = self.cur_node.value.llvm_type
-            self.cur_node.llvm_type = self.exp_type
+            self.exp_type = self.cur_node.value.sp_type
+            self.cur_node.sp_type = self.exp_type
 
             return self.cur_node
 
@@ -263,10 +264,10 @@ class Symanticizer:
 
             # new node, fresh one
             newNode = type(node)(res_node, node.span)
-            newNode.llvm_type = res_node.llvm_type
+            newNode.sp_type = res_node.sp_type
 
-            # set the llvm_type of value
-            newNode.value.llvm_type = right_type
+            # set the sp_type of value
+            newNode.value.sp_type = right_type
 
             return newNode
 
@@ -305,9 +306,9 @@ class Symanticizer:
         node = self.cur_node
 
         # for the params
-        if not node.llvm_type["var_arg"]:
+        if not node.sp_type["var_arg"]:
             g_params = len(node.params)
-            e_params = len(node.llvm_type["params_type"])
+            e_params = len(node.sp_type["params_type"])
 
             if g_params != e_params:
                 self.diagctx.emit(Diagnostics(
@@ -321,7 +322,7 @@ class Symanticizer:
 
             typed_params = []
             for n in range(g_params): # or e_params
-                self.exp_type = node.llvm_type["params_type"][n]
+                self.exp_type = node.sp_type["params_type"][n]
                 self.cur_node = node.params[n]
 
                 res = self.simanticize()
@@ -329,22 +330,22 @@ class Symanticizer:
 
                 self.cur_node = res
                 comp_res = self.make_compatible(
-                    node.llvm_type["params_type"][n],
-                    res.llvm_type
+                    node.sp_type["params_type"][n],
+                    res.sp_type
                 )
 
                 typed_params.append(comp_res)
 
             callNode = CallNode(node.value, typed_params, node.span)
-            callNode.llvm_type = node.llvm_type["ret_type"]
+            callNode.sp_type = node.sp_type["ret_type"]
 
-            self.exp_type = callNode.llvm_type
+            self.exp_type = callNode.sp_type
 
             return callNode
 
         #else
         g_params = len(node.params)
-        e_params = len(node.llvm_type["params_type"])
+        e_params = len(node.sp_type["params_type"])
 
         if g_params < e_params: # the opposite case
             self.diagctx.emit(Diagnostics(
@@ -360,7 +361,7 @@ class Symanticizer:
 
         while n < e_params:
             self.cur_node = node.params[n]
-            self.exp_type = node.llvm_type["params_type"][n]
+            self.exp_type = node.sp_type["params_type"][n]
 
             # simanticize
             res = self.simanticize()
@@ -369,8 +370,8 @@ class Symanticizer:
             # make compatible
             self.cur_node = res
             comp_res = self.make_compatible(
-                node.llvm_type["params_type"][n],
-                res.llvm_type
+                node.sp_type["params_type"][n],
+                res.sp_type
             )
 
             typed_params.append(comp_res)
@@ -385,20 +386,20 @@ class Symanticizer:
             res = self.simanticize()
             if res == T_POISON: return T_POISON
 
-            # get llvm type
-            self.exp_type = res.llvm_type
-            llvm_type = self.get_currect_type()
+            # get sp type
+            self.exp_type = res.sp_type
+            sp_type = self.get_currect_type()
 
-            res.llvm_type = llvm_type
+            res.sp_type = sp_type
 
             typed_params.append(res)
 
             n += 1
 
         callNode = CallNode(node.value, typed_params, node.span)
-        callNode.llvm_type = node.llvm_type["ret_type"]
+        callNode.sp_type = node.sp_type["ret_type"]
 
-        self.exp_type = callNode.llvm_type
+        self.exp_type = callNode.sp_type
 
         return callNode
 
@@ -411,7 +412,7 @@ class Symanticizer:
         res_cond = self.simanticize()
         if res_cond == T_POISON: return T_POISON
 
-        res_cond.llvm_type = IntType(1)
+        res_cond.sp_type = IntType(1)
 
         # the body
         stmts = []
@@ -437,7 +438,7 @@ class Symanticizer:
         res_cond = self.simanticize()
         if res_cond == T_POISON: return T_POISON
 
-        res_cond.llvm_type = IntType(1)
+        res_cond.sp_type = IntType(1)
 
         # the body
         stmts = []
@@ -500,7 +501,7 @@ class Symanticizer:
 
     def align_type(self, lhs, rhs) -> tuple[Node, Node]:
 
-        if "double" in (lhs.llvm_type, rhs.llvm_type):
+        if "double" in (lhs.sp_type, rhs.sp_type):
             # means lhs or rhs is "double"
 
             temp = self.cur_node
@@ -526,7 +527,7 @@ class Symanticizer:
 
             return lhs, rhs
 
-        if "float" in (lhs.llvm_type, rhs.llvm_type):
+        if "float" in (lhs.sp_type, rhs.sp_type):
 
             #same as upper check
             temp = self.cur_node
@@ -550,7 +551,7 @@ class Symanticizer:
 
             return lhs, rhs
 
-        if "long" in (lhs.llvm_type, rhs.llvm_type):
+        if "long" in (lhs.sp_type, rhs.sp_type):
             temp = self.cur_node
 
             self.cur_node = lhs
@@ -572,7 +573,7 @@ class Symanticizer:
 
             return lhs, rhs
 
-        if "int" in (lhs.llvm_type, rhs.llvm_type):
+        if "int" in (lhs.sp_type, rhs.sp_type):
 
             temp = self.cur_node
 
@@ -595,7 +596,7 @@ class Symanticizer:
 
             return lhs, rhs
 
-        if "short" in (lhs.llvm_type, rhs.llvm_type):
+        if "short" in (lhs.sp_type, rhs.sp_type):
 
             temp = self.cur_node
 
@@ -618,14 +619,14 @@ class Symanticizer:
 
             return lhs, rhs
 
-        if "char" in (lhs.llvm_type, rhs.llvm_type):
+        if "char" in (lhs.sp_type, rhs.sp_type):
             #this is different because of optimization
             if lhs == "bool":
-                lhs.llvm_type = IntType(1)
+                lhs.sp_type = IntType(1)
                 lhs = CastIntHigh(lhs, IntType(8), lhs.span)
 
             if rhs == "bool":
-                rhs.llvm_type = IntType(1)
+                rhs.sp_type = IntType(1)
                 rhs = CastIntHigh(rhs, IntType(8), rhs.span)
 
             self.exp_type = "char"
@@ -641,38 +642,38 @@ class Symanticizer:
         # we assume that the rhs node is self.cur_node
         if target in ("", given, 0):
 
-            self.exp_type = self.cur_node.llvm_type
-            llvm_type = self.get_currect_type()
+            self.exp_type = self.cur_node.sp_type
+            sp_type = self.get_currect_type()
 
-            self.cur_node.llvm_type = llvm_type
+            self.cur_node.sp_type = sp_type
 
             return self.cur_node
 
         # else
 
-        # bring the llvm type
+        # bring the sp type
         self.exp_type = target
-        llvm_tp_target = self.get_currect_type()
+        sp_tp_target = self.get_currect_type()
 
         # select the type
         typed_res = self.select_type(
-            llvm_tp_target,
+            sp_tp_target,
             target,
             **type_casting[target]
         )
 
         # get currect type
-        self.exp_type = typed_res.llvm_type
-        llvm_type = self.get_currect_type()
+        self.exp_type = typed_res.sp_type
+        sp_type = self.get_currect_type()
 
-        typed_res.llvm_type = llvm_type
+        typed_res.sp_type = sp_type
 
         # return the type
         return typed_res
 
     def select_type(
         self,
-        base_type, # llvm type instance
+        base_type, # sp type instance
         base_str,
         **cast_types #the reference of casting type
     ) -> tuple[str, Node, None] | tuple[None, None, Exception]:
@@ -680,31 +681,31 @@ class Symanticizer:
         current_type = ""
 
         if self.cur_node == "int":
-            self.cur_node.llvm_type = IntType(32)
+            self.cur_node.sp_type = IntType(32)
             current_type = "int"
 
         elif self.cur_node == "char":
-            self.cur_node.llvm_type = IntType(8)
+            self.cur_node.sp_type = IntType(8)
             current_type = "char"
 
         elif self.cur_node == "short":
-            self.cur_node.llvm_type = IntType(16)
+            self.cur_node.sp_type = IntType(16)
             current_type = "short"
 
         elif self.cur_node == "bool":
-            self.cur_node.llvm_type = IntType(1)
+            self.cur_node.sp_type = IntType(1)
             current_type = "bool"
 
         elif self.cur_node == "float":
-            self.cur_node.llvm_type = FloatType()
+            self.cur_node.sp_type = FloatType()
             current_type = "float"
 
         elif self.cur_node == "double":
-            self.cur_node.llvm_type = DoubleType()
+            self.cur_node.sp_type = DoubleType()
             current_type = "double"
 
         elif self.cur_node == "string":
-            self.cur_node.llvm_type = IntType(8).as_pointer()
+            self.cur_node.sp_type = IntType(8).as_pointer()
             current_type = "string"
 
         elif self.cur_node != base_str:
@@ -732,3 +733,4 @@ class Symanticizer:
 
     #end
 #end
+

@@ -181,36 +181,14 @@ class Lexer:
                 self.next_chr()
 
             elif self.cur == '"':
-                string, err = self.makeString()
-                if err: return None, err
+                string = self.makeString()
+                if string is None: return None
                 tokens.append(string)
 
-            elif self.cur == "'":
-
-                start = (self.ln, self.span_cur)
-                self.next_chr() # consume the '
-
-                if res := self.makeEscapeSequence():
-                    tokens.append(Token(
-                        T_SQUTE,
-                        Span(start, (self.ln+1, self.span_cur+1)),
-                        res,
-                        "char"
-                    ))
-
-                else:
-                    tokens.append(Token(
-                        T_SQUTE,
-                        Span(start, (self.ln+1, self.span_cur+1)),
-                        self.cur,
-                        "char"
-                    ))
-
-                # common
-                self.next_chr()
-                self.next_chr()
-                # we need it twich because one for the actual char
-                # and one for the single quote
+            elif self.cur == '\'':
+                char = self.makeChar()
+                if char is None: return None
+                tokens.append(char)
 
             elif self.cur == ";":
                 pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
@@ -302,7 +280,6 @@ class Lexer:
                 pos,
                 smsg="remove the extra dots"
             ))
-
             return None
 
         if dots == 1:
@@ -317,6 +294,14 @@ class Lexer:
 
         while self.cur not in (None, '"'):
 
+            if self.cur is None:
+                self.diagctx.emit(Diagnostics(
+                    "we do not like end a string without a pairing \"",
+                    "L0487",
+                    Span(start_pos, (self.ln+1, self.span_cur+1))
+                ))
+                return None
+
             if res := self.makeEscapeSequence():
                 string += res
             else:
@@ -328,7 +313,59 @@ class Lexer:
 
         pos = Span(start_pos,(self.ln+1, self.span_cur+1))
 
-        return Token(T_LITERAL, pos, str(string), "string"), None
+        return Token(T_LITERAL, pos, str(string), "string")
+
+    def makeChar(self):
+
+        start = (self.ln, self.span_cur)
+        self.next_chr() # consume the '
+
+        if self.cur is None:
+            self.diagctx.emit(Diagnostics(
+                "we expect some character after a single quote",
+                "L0583",
+                Span(start_pos, (self.ln+1, self.span_cur+1))
+            ))
+            return None
+
+        if self.cur == '\'':
+            return Token(
+                T_SQUTE,
+                Span(start_pos, (self.ln+1, self.span_cur+1)),
+                chr(0),
+                "char"
+            )
+
+        elif res := self.makeEscapeSequence():
+            return Token(
+                T_SQUTE,
+                Span(start, (self.ln+1, self.span_cur+1)),
+                res,
+                "char"
+            )
+
+        else:
+            return Token(
+                T_SQUTE,
+                Span(start, (self.ln+1, self.span_cur+1)),
+                self.cur,
+                "char"
+            )
+
+        # common
+        self.next_chr()
+
+        if self.cur != '\'':
+            self.diagctx.emit(Diagnostics(
+                "we expeced one charaacter not a bunch of them",
+                "L0937",
+                Span(start, (self.ln+1, self.span_cur+1))
+            ))
+            return None
+
+        # the single quote
+        self.next_chr()
+    #end
 
     def makeEscapeSequence(self):
 

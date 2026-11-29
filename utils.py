@@ -157,7 +157,7 @@ class Symbol:
         self.ptr = None
 
     def __repr__(self):
-        return f"Sym({self.name}=>{self.llvm_type} at {self.ptr})"
+        return f"{self.name}=>({self.llvm_type} at {self.ptr})"
 
 class CodegenError(Exception):
     def __init__(self, msg):

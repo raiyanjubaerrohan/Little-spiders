@@ -91,6 +91,14 @@ class Parser:
             operand = self.cur_tok
             if operand == T_RPAN1:
                 return left
+            if operand == T_EOF:
+                self.diagctx.emit(Diagnostics(
+                    "who the hell does not put an operand or "
+                    "end of expression after a factor?",
+                    "P0604",
+                    left.span
+                ))
+                return None
 
             lbp, rbp = self.get_binding_power(operand)
 
@@ -203,6 +211,7 @@ class Parser:
                 "P0503",
                 self.cur_tok.pos
             ))
+            return None
 
         # now, rebuilding the tree
 

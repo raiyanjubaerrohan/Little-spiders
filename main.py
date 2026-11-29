@@ -97,16 +97,14 @@ while running:
     raw_ast = parser.parse()
     if raw_ast == "theend": break
     print(raw_ast)
-    print(raw_ast.sp_type.get_type())
-
-    raw_ast = parser.parse()
-    print(raw_ast)
-    print(raw_ast.sp_type.get_type())
-    sys.exit(1)
 
     # resolve
     resolver.load(raw_ast, ctx)
     sym_ast = resolver.resolve()
+    print(sym_ast)
+
+    if diagctx.has_error(): break
+    sys.exit(1)
 
     # simanticize
     simanticizer.load(sym_ast)

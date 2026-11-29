@@ -132,7 +132,7 @@ class Resolver:
             params,
             tree.span
         )
-        call_node.llvm_type = self.ctx.function_ptr[tree.value]["type"]
+        call_node.sp_type = self.ctx.function_ptr[tree.value]["type"]
         call_node.name = tree.value
 
         return call_node
@@ -211,7 +211,7 @@ class Resolver:
             if temp_expr == T_POISON: return T_POISON
 
             # linking
-            tree.value = Symbol(tree.value, tree.llvm_type)
+            tree.value = Symbol(tree.value, tree.sp_type)
 
             # the latest scope entey
             self.variables_ptr[-1][tree.value.name] = tree.value
@@ -219,7 +219,7 @@ class Resolver:
             return VarDeclareNode(
                 tree.value,
                 tree.span,
-                tree.llvm_type,
+                tree.sp_type,
                 temp_expr
             )
 
