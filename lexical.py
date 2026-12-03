@@ -74,8 +74,6 @@ class Lexer:
         else:
             self.cur = None
 
-        #end
-
     def lex(self) -> list[Token] | None:
 
         tokens: list[Token] = []
@@ -89,58 +87,98 @@ class Lexer:
                 if res := self.makeNumber():
                     tokens.append(res)
 
-            elif self.cur == ' ': #space char
+            elif self.cur == ' ':  # space char
                 self.next_chr()
 
-            elif self.cur == '\n': #new line
+            elif self.cur == '\n':  # new line
                 self.ln += 1
                 self.span_cur = -1
                 self.next_chr()
 
-            elif self.cur == '\t': #tab char
+            elif self.cur == '\t':  # tab char
                 self.next_chr()
 
             elif self.cur == '+':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_ADD, pos))
+                tokens.append(Token(
+                    T_ADD,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '-':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_SUB, pos))
+                tokens.append(Token(
+                    T_SUB,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '*':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_MUL, pos))
+                tokens.append(Token(
+                    T_MUL,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '/':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_DIV, pos))
+                tokens.append(Token(
+                    T_DIV,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '%':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_MOD, pos))
+                tokens.append(Token(
+                    T_MOD,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '?':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_QUS, pos))
+                tokens.append(Token(
+                    T_QUS,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == ':':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_COLON, pos))
+                tokens.append(Token(
+                    T_COLON,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == ',':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_COMMA, pos))
+                tokens.append(Token(
+                    T_COMMA,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
-            elif self.cur in ('=','!'):
+            elif self.cur in ('=', '!'):
                 if res := self.makeEqs():
                     tokens.append(res)
 
@@ -151,67 +189,108 @@ class Lexer:
                 tokens.append(self.makeLTorGT(T_GT))
 
             elif self.cur == '(':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_LPAN1, pos))
+                tokens.append(Token(
+                    T_LPAN1,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == ')':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_RPAN1, pos))
+                tokens.append(Token(
+                    T_RPAN1,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '{':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_LPAN2, pos))
+                tokens.append(Token(
+                    T_LPAN2,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '}':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_RPAN2, pos))
+                tokens.append(Token(
+                    T_RPAN2,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '[':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_LPAN3, pos))
+                tokens.append(Token(
+                    T_LPAN3,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == ']':
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_RPAN3, pos))
+                tokens.append(Token(
+                    T_RPAN3,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             elif self.cur == '"':
                 string = self.makeString()
-                if string is None: return None
+                if string is None:
+                    return None
                 tokens.append(string)
 
             elif self.cur == '\'':
                 char = self.makeChar()
-                if char is None: return None
+                if char is None:
+                    return None
                 tokens.append(char)
 
             elif self.cur == ";":
-                pos = Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1))
-                tokens.append(Token(T_EOS, pos))
+                tokens.append(Token(
+                    T_EOS,
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    )
+                ))
                 self.next_chr()
 
             # comment remover
             elif self.cur == "#":
-                while self.cur not in ('\n','', None): self.next_chr()
-                self.next_chr() #to escape the \n or eof
+                while self.cur not in ('\n', '', None):
+                    self.next_chr()
+                self.next_chr()  # to escape the \n or eof
 
             else:
                 self.diagctx.emit(Diagnostics(
                     f"unknown symbol '{self.cur}' is used",
                     "L0638",
-                    Span((self.ln, self.span_cur), (self.ln+1, self.span_cur+1)),
+                    Span(
+                        (self.ln, self.span_cur),
+                        (self.ln+1, self.span_cur+1)
+                    ),
                     smsg="remove this"
                 ))
 
                 self.next_chr()
 
         return tokens
-        #end
+        # end
 
     def makeLTorGT(self, toktype):
         start_pos = (self.ln, self.span_cur)
@@ -229,8 +308,7 @@ class Lexer:
         eqs = ''
         start_pos = (self.ln, self.span_cur)
 
-        while (self.cur is not None
-        and self.cur in ('=','>','!')):
+        while (self.cur is not None and self.cur in ('=', '>', '!')):
             eqs += self.cur
             self.next_chr()
 
@@ -262,10 +340,9 @@ class Lexer:
         have_error = False
         start_pos = (self.ln, self.span_cur)
 
-        while (self.cur is not None
-        and self.cur in NUMBERS+'.'):
+        while (self.cur is not None and self.cur in NUMBERS+'.'):
 
-            if self.cur == '.': dots+= 1
+            if self.cur == '.': dots += 1
             if dots > 1: have_error = True
 
             num_str += self.cur
@@ -311,32 +388,36 @@ class Lexer:
 
         self.next_chr()
 
-        pos = Span(start_pos,(self.ln+1, self.span_cur+1))
+        pos = Span(start_pos, (self.ln+1, self.span_cur+1))
 
         return Token(T_LITERAL, pos, str(string), "string")
 
     def makeChar(self):
 
         start = (self.ln, self.span_cur)
-        self.next_chr() # consume the '
+        self.next_chr()  # consume the '
 
         if self.cur is None:
             self.diagctx.emit(Diagnostics(
                 "we expect some character after a single quote",
                 "L0583",
-                Span(start_pos, (self.ln+1, self.span_cur+1))
+                Span(start, (self.ln+1, self.span_cur+1))
             ))
             return None
 
+        # if we immidieatly encoundter the closing quote
         if self.cur == '\'':
             return Token(
                 T_SQUTE,
-                Span(start_pos, (self.ln+1, self.span_cur+1)),
+                Span(start, (self.ln+1, self.span_cur+1)),
                 chr(0),
                 "char"
             )
 
         elif res := self.makeEscapeSequence():
+            if res == "error":
+                return None
+
             return Token(
                 T_SQUTE,
                 Span(start, (self.ln+1, self.span_cur+1)),
@@ -365,28 +446,33 @@ class Lexer:
 
         # the single quote
         self.next_chr()
-    #end
+    # end
 
-    def makeEscapeSequence(self):
+    def makeEscapeSequence(self) -> str | None:
 
         start_pos = (self.ln, self.span_cur)
 
         if self.cur == '\\':
             self.next_chr()
 
-            if self.cur == 'n': return '\n'
-            if self.cur == 't': return '\t'
-            if self.cur == '"': return '\"'
-            if self.cur == "'": return '\''
-            if self.cur == '\\': return '\\'
+            if self.cur == 'n':
+                return '\n'
+            if self.cur == 't':
+                return '\t'
+            if self.cur == '"':
+                return '\"'
+            if self.cur == "'":
+                return '\''
+            if self.cur == '\\':
+                return '\\'
 
-            span = Span(start_pos, (self.ln+1, self.span_cur+1))
             self.diagctx.emit(Diagnostics(
                 f"invalid escape sequence '\\{self.cur}' is used",
                 "L0663",
-                span,
+                Span(start_pos, (self.ln+1, self.span_cur+1)),
                 smsg="remove this"
             ))
+            return "error"
 
         return None
 
@@ -395,8 +481,7 @@ class Lexer:
 
         start_pos = (self.ln, self.span_cur)
 
-        while (self.cur is not None
-        and self.cur in ALPHABETS+'_'+NUMBERS):
+        while (self.cur is not None and self.cur in ALPHABETS+'_'+NUMBERS):
             iden += self.cur
 
             self.next_chr()

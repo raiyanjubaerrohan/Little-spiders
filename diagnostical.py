@@ -38,12 +38,14 @@ class Diagnostics:
         *,
         smsg: str | None = None, # secodary msg
         _help: str | None = None, # optional help
+        level: str = "error"
     ):
         self.msg = msg
         self.rule = rule
         self.span = span
         self.smsg = smsg
         self.help = _help
+        self.level = level
 
     def __eq__(self, other):
 
@@ -59,9 +61,9 @@ class Diagnostics:
         if (not isinstance(other, Diagnostics)
         or self.span != other.span
         or self.msg != other.msg
-        or self.rule != other.rule): return False
+        or self.rule != other.rule): return True
 
-        return True
+        return False
 
 class DiagContext:
 
@@ -81,7 +83,7 @@ class DiagContext:
         for s in self.seen:
             end_len = len(str(s.span.end[0]+1))
 
-            print(f"compile time error[{s.rule}]: {s.msg}")
+            print(f"compile time {s.level}[{s.rule}]: {s.msg}")
             print(' '*end_len + '|')
             render_text(self.src, s, end_len)
             print(' '*end_len + '|')
