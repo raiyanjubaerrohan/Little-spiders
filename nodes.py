@@ -23,16 +23,16 @@ from llvmlite import ir
 from diagnostical import Span
 from lexical import Token
 
-#base class
+
+# base class
 class Node:
     def __init__(self, value, span):
-        self.value = value #just a place holder
+        self.value = value  # just a place holder
         self.sp_type = ""
         self.span = span
 
     def codegen(self, ctx) -> Context:
         return ctx
-
 
     def __eq__(self, other):
         if isinstance(other, str):
@@ -40,13 +40,8 @@ class Node:
 
         return False
 
-
     def __ne__(self, other):
-
-        if isinstance(other, str):
-            return self.sp_type != other
-
-        return False
+        return not self.__eq__(other)
 
 
 class NegNode(Node):
@@ -54,17 +49,19 @@ class NegNode(Node):
         super().__init__(value, span)
         self.sp_type = value.sp_type
 
-
-    def codegen(self, ctx) -> Context :
+    def codegen(self, ctx) -> Context:
 
         llvm_res = self.value.codegen(ctx).suc_value
         sp_type = getCurrectType(self.sp_type)
 
         if sp_type not in (
             "double", "float",
-            "long", "int", "short", "char", "bool"):
+            "long", "int", "short", "char", "bool"
+                ):
 
-            raise CodegenError(f"unknown type {sp_type} for negation operation")
+            raise CodegenError(
+                f"unknown type {sp_type} for negation operation"
+            )
 
         if sp_type in ("double", "float"):
             ctx.suc_value = ctx.builder.fneg(llvm_res)
@@ -76,6 +73,7 @@ class NegNode(Node):
 
     def __repr__(self):
         return f"-{self.value}"
+
 
 class NotNode(Node):
     def __init__(self, value, span):
@@ -92,19 +90,20 @@ class NotNode(Node):
 
         return ctx
 
+
 class ConstantNode(Node):
-    def __init__(self, value: int | float, span: Span,  _type = None):
-        super().__init__(value, span) # value : the constant number
-        self.sp_type = _type #the IR type, a type instance
+    def __init__(self, value: int | float, span: Span,  _type=None):
+        super().__init__(value, span)  # value : the constant number
+        self.sp_type = _type  # the IR type, a type instance
 
     def __repr__(self):
         return f"Const({self.value}=>{self.sp_type})"
-
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ir.Constant(self.sp_type, self.value)
 
         return ctx
+
 
 class BitNode(Node):
     def __init__(self, value: bool, span: Span):
@@ -119,17 +118,18 @@ class BitNode(Node):
 
         return ctx
 
+
 class StringNode(Node):
     def __init__(self, value: str, span: Span):
         super().__init__(value, span)
         self.sp_type = "string"
 
     def __repr__(self):
-        return f"\"{self.value})\""
+        return f"\"{self.value}\""
 
     def codegen(self, ctx: Context) -> Context:
         str_value = self.value + '\0'
-        #ensuring the null terminator
+        # ensuring the null terminator
 
         zero = ir.Constant(ir.IntType(32), 0)
 
@@ -138,23 +138,25 @@ class StringNode(Node):
         global_str = ir.GlobalVariable(ctx.module, str_type, str_name)
 
         global_str.global_constant = True
-        global_str.initializer = ir.Constant(str_type, bytearray(str_value, "utf-8"))
+        global_str.initializer = ir.Constant(
+            str_type, bytearray(str_value, "utf-8")
+        )
 
         global_str.linkage = 'private'
         ctx.suc_value = ctx.builder.gep(global_str, [zero, zero])
 
         return ctx
 
+
 class BinOpNode(Node):
     def __init__(self, value: Token, lhs: Node, rhs: Node, span: Span):
         super().__init__(value, span)
-        self.lhs = lhs #left hand side, node instance
-        self.rhs = rhs #right hand side, node instance
-        self.sp_type = "" #the type, auto assign by symanticizer
+        self.lhs = lhs  # left hand side, node instance
+        self.rhs = rhs  # right hand side, node instance
+        self.sp_type = ""  # the type, auto assign by symanticizer
 
     def __repr__(self):
         return f"({self.lhs} {self.value} {self.rhs})"
-
 
     def codegen(self, ctx) -> Context:
         ls = self.lhs.codegen(ctx).suc_value
@@ -182,9 +184,9 @@ class BinOpNode(Node):
 
             return ctx
 
-        #these all returns from the function
-        #if self.sp_type is not IntType
-        #then it will come here
+        # these all returns from the function
+        # if self.sp_type is not IntType
+        # then it will come here
 
         if self.value == T_ADD:
             ctx.suc_value = ctx.builder.fadd(ls, rs)
@@ -207,14 +209,14 @@ class BinOpNode(Node):
         return ctx
 
 
-#this ia same as BinOpNode
+# this ia same as BinOpNode
 class CompareNode(Node):
     def __init__(self, value: Token, lhs: Node, rhs: Node, span: Span):
         super().__init__(value, span)
         self.lhs = lhs
         self.rhs = rhs
         self.sp_type = ""
-        self.mean_type = "" #this will hold the actual difference
+        self.mean_type = ""  # this will hold the actual difference
 
     def __repr__(self):
         return f"({self.lhs} {self.value} {self.rhs})"
@@ -248,7 +250,6 @@ class CompareNode(Node):
 
             return ctx
 
-
         if self.value == T_EQS:
             ctx.suc_value = ctx.builder.fcmp_ordered('==', ls, rs)
 
@@ -271,6 +272,7 @@ class CompareNode(Node):
             raise CodegenError(f"not a valid operation {self.value}")
 
         return ctx
+
 
 class BitOpNode(Node):
     def __init__(self, value: str, lhs: Node, rhs: Node, span: Span):
@@ -298,6 +300,7 @@ class BitOpNode(Node):
 
         return ctx
 
+
 # the casters
 class _Cast(Node):
     def __init__(self, value, casting_type, span):
@@ -307,6 +310,7 @@ class _Cast(Node):
 
     def codegen(self, ctx):
         return ctx
+
 
 class CastFloToInt(_Cast):
 
@@ -354,7 +358,7 @@ class CastIntHigh(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.sext(
-            self.value.codegen(ctx).suc_value ,
+            self.value.codegen(ctx).suc_value,
             self.type
         )
 
@@ -363,11 +367,12 @@ class CastIntHigh(_Cast):
     def __repr__(self):
         return f"intHigh({self.value} to {self.type})"
 
+
 class CastFloLow(_Cast):
 
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fptrunc(
-            self.value.codegen(ctx).suc_value ,
+            self.value.codegen(ctx).suc_value,
             self.type
         )
 
@@ -376,11 +381,12 @@ class CastFloLow(_Cast):
     def __repr__(self):
         return f"floatLow({self.value} to {self.type})"
 
+
 class CastFloHigh(_Cast):
 
-    def codegen(self, ctx) -> Context :
+    def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fpext(
-            self.value.codegen(ctx).suc_value ,
+            self.value.codegen(ctx).suc_value,
             self.type
         )
 
@@ -393,13 +399,13 @@ class CastFloHigh(_Cast):
 class VarAssignNode(Node):
     def __init__(self, value: Symbol, expr: Node, span: Span):
         super().__init__(value, span)
-        self.expr = expr #the expression to be loaded
+        self.expr = expr  # the expression to be loaded
         self.sp_type = ""
 
     def __repr__(self):
         return f"{self.value}:{self.sp_type} = {self.expr}"
 
-    def codegen(self, ctx) -> Context :
+    def codegen(self, ctx) -> Context:
 
         ctx.suc_value = ctx.builder.store(
             self.expr.codegen(ctx).suc_value,

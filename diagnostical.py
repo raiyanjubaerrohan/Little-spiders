@@ -1,7 +1,7 @@
 from utils import isGreaterThanOrEqualsToStart, isSmallerThanEnd
 
-class Span:
 
+class Span:
     def __init__(
         self,
         start: tuple[int, int],
@@ -10,7 +10,7 @@ class Span:
         self.start = start
         self.end = end
 
-    def __add__(self, other) -> Span | None:
+    def __add__(self, other):
         if isinstance(other, Span):
             return Span(self.start, other.end)
 
@@ -24,9 +24,10 @@ class Span:
 
     def __ne__(self, other) -> bool:
         if isinstance(other, Span):
-            return self.start != other.start and self.end != other.end
+            return self.start != other.start or self.end != other.end
 
         return False
+
 
 class Diagnostics:
 
@@ -36,8 +37,8 @@ class Diagnostics:
         rule: str,
         span: Span,
         *,
-        smsg: str | None = None, # secodary msg
-        _help: str | None = None, # optional help
+        smsg: str | None = None,  # secodary msg
+        _help: str | None = None,  # optional help
         level: str = "error"
     ):
         self.msg = msg
@@ -49,21 +50,24 @@ class Diagnostics:
 
     def __eq__(self, other):
 
-        if (not isinstance(other, Diagnostics)
-        or self.span != other.span
-        or self.msg != other.msg
-        or self.rule != other.rule): return False
+        if (isinstance(other, Diagnostics)
+            and self.msg == other.msg
+            and self.rule == other.rule
+                and self.span == other.span):
+            return True
 
-        return True
+        return False
 
     def __ne__(self, other):
 
         if (not isinstance(other, Diagnostics)
-        or self.span != other.span
-        or self.msg != other.msg
-        or self.rule != other.rule): return True
+            or self.msg != other.msg
+            or self.rule != other.rule
+                or self.span != other.span):
+            return True
 
         return False
+
 
 class DiagContext:
 
@@ -74,7 +78,8 @@ class DiagContext:
     def emit(self, diag: Diagnostics):
 
         for s in self.seen:
-            if s == diag: return
+            if s == diag:
+                return
 
         self.seen.append(diag)
 
@@ -116,13 +121,13 @@ def render_text(src, diag, end_len):
                 continue
 
             if (isGreaterThanOrEqualsToStart((row, col), diag.span.start)
-            and isSmallerThanEnd((row, col), diag.span.end)):
+                    and isSmallerThanEnd((row, col), diag.span.end)):
                 print('^', end='')
             else:
                 print('—', end='')
 
-        if diag.smsg and isGreaterThanOrEqualsToStart(diag.span.end, (row, col)): #only at the last line
-            print(" ",diag.smsg, end='')
+        if diag.smsg and row == diag.span.end[0] - 1:  # only at the last line
+            print(" ", diag.smsg, end='')
 
         print()
     # return
