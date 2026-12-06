@@ -21,6 +21,7 @@ from nodes import (
     CallNode,
     BreakNode,
     ContinueNode,
+    DefaultBlock,
     IfElseBlock,
     ElseBlock,
     WhileBlock,
@@ -33,7 +34,7 @@ class Resolver:
     def __init__(self, diagctx):
         self.cur_node = None
         self.scope = 0
-        self.variables_ptr = [{}]
+        self.variables_ptr: list[dict] = [{}]
         self.ctx = None
         self.diagctx = diagctx
 
@@ -41,10 +42,11 @@ class Resolver:
         self.cur_node = ast
         self.ctx = ctx
 
-    def resolve(self) -> Node | str:
+    def resolve(self) -> Node | DefaultBlock | str:
         tree = self.cur_node
 
-        if tree == T_POISON: return T_POISON
+        if tree == T_POISON:
+            return T_POISON
 
         if isinstance(tree, (BreakNode, ContinueNode, StringNode, ConstantNode, BitNode)):
             return tree
@@ -52,12 +54,12 @@ class Resolver:
         if isinstance(tree, (NegNode, NotNode)):
             self.cur_node = tree.value
             res = self.resolve()
-            if res == T_POISON: return T_POISON
+            if res == T_POISON:
+                return T_POISON
 
             return type(tree)(res, tree.span) # a python hack
 
         if isinstance(tree, CallNode):
-
             return self.resolve_call_node()
 
         if isinstance(tree, (BinOpNode, BitOpNode, CompareNode)):
@@ -65,19 +67,22 @@ class Resolver:
             # lhs
             self.cur_node = tree.lhs
             res_lhs = self.resolve()
-            if res_lhs == T_POISON: return T_POISON
+            if res_lhs == T_POISON:
+                return T_POISON
 
             # rhs
             self.cur_node = tree.rhs
             res_rhs = self.resolve()
-            if res_rhs == T_POISON: return T_POISON
+            if res_rhs == T_POISON:
+                return T_POISON
 
             return type(tree)(tree.value, res_lhs, res_rhs, tree.span)
 
         if isinstance(tree, _Cast):
             self.cur_node = tree.value
             res = self.resolve()
-            if res == T_POISON: return T_POISON
+            if res == T_POISON:
+                return T_POISON
 
             return type(tree)(res, tree.span)
 
@@ -85,11 +90,10 @@ class Resolver:
             VarFetchNode,
             VarAssignNode,
             VarDeclareNode
-            )):
+                )):
             return self.resolve_var()
 
         if isinstance(tree, (IfElseBlock, WhileBlock)):
-
             return self.resolve_ifwhile_else_block()
 
         if isinstance(tree, ElseBlock):
@@ -108,6 +112,11 @@ class Resolver:
             self.variables_ptr.pop()
 
             return ElseBlock(nodes, tree.span)
+
+        if isinstance(tree, DefaultBlock):
+            return tree
+
+        return T_POISON
 
     def resolve_call_node(self):
 
@@ -143,6 +152,8 @@ class Resolver:
         # condition
         self.cur_node = tree.cond
         cond_expr = self.resolve()
+        if cond_expr == T_POISON:
+            return T_POISON
 
         # increse the scope
         self.scope += 1
@@ -213,7 +224,18 @@ class Resolver:
             # linking
             tree.value = Symbol(tree.value, tree.sp_type)
 
-            # the latest scope entey
+            # the latest scope entey if it does not exists
+            # in this scope
+            if tree.value.name in self.variables_ptr[-1]:
+                self.diagctx.emit(Diagnostics(
+                    f"the variable {tree.value.name} is already " +
+                    "declared in this scope",
+                    "R0478",
+                    tree.span
+                ))
+                return T_POISON
+
+            # else
             self.variables_ptr[-1][tree.value.name] = tree.value
 
             return VarDeclareNode(

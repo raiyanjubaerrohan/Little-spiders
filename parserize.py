@@ -236,14 +236,14 @@ class Parser:
                 # a leaf node, so breaking the loop
                 break
 
-            # else
-            self.diagctx.emit(Diagnostics(
-                f"unknown prefix or operand {self.cur_tok}!",
-                "P0503",
-                self.cur_tok.pos
-            ))
-            self.start_pos = pre_start_pos
-            return None
+            else:
+                self.diagctx.emit(Diagnostics(
+                    f"unknown prefix or operand {self.cur_tok}!",
+                    "P0503",
+                    self.cur_tok.pos
+                ))
+                self.start_pos = pre_start_pos
+                return None
 
         # now, rebuilding the tree
 
@@ -475,7 +475,7 @@ class Parser:
                         statement_start + last_pos
                     ))
                     self.start_pos = statement_start
-                    return T_POISON
+                    return "theend"
 
                 continue
             # other derived types or structure or enums
@@ -496,6 +496,7 @@ class Parser:
                     _help="check your speeling"
                 ))
                 self.start_pos = statement_start
+                return T_POISON
 
         return result if result is not None else T_POISON
 
@@ -509,7 +510,7 @@ class Parser:
                 "P0337",
                 statement_start + last_pos
             ))
-            return T_POISON
+            return "theend"
 
         if self.cur_tok == T_RPAN3:
             last_pos2 = self.cur_tok.pos
@@ -519,7 +520,7 @@ class Parser:
                     "P0334",
                     statement_start + last_pos2
                 ))
-                return T_POISON
+                return "theend"
 
             return (
                 ArrayType(result, 0, last_pos+last_pos2)
@@ -557,7 +558,7 @@ class Parser:
                 "P0337",
                 statement_start + last_pos
             ))
-            return T_POISON
+            return "theend"
 
         if result is not None:
             result = ArrayType(result, count, result.span+last_pos)
@@ -593,7 +594,7 @@ class Parser:
                 "P0334",
                 stmt_start + last_pos
             ))
-            return T_POISON
+            return "theend"
 
         return base
 
@@ -781,18 +782,20 @@ class Parser:
         pre_start_pos = self.start_pos
         self.start_pos = self.cur_tok.pos
 
-        nodes = self.parse_block()
-        if nodes == "theend":
-            return nodes
-
-        self.start_pos = pre_start_pos
+        block = self.parse_block()
+        if block in ("theend", T_POISON):
+            self.start_pos = pre_start_pos
+            return block
 
         current_block = IfElseBlock(
             cond_expr,
-            nodes,
+            block.body,
             DefaultBlock(),
-            self.start_pos + self.cur_tok.pos
+            pre_start_pos + block.span
         )
+
+        if self.cur_tok == T_EOF:
+            return current_block
 
         # branch checking
         if self.cur_tok.value == "elif":
@@ -826,13 +829,17 @@ class Parser:
         pre_start_pos = self.start_pos
         self.start_pos = self.cur_tok.pos
 
-        nodes = self.parse_block()
-        if nodes == "theend":
-            return nodes
+        block = self.parse_block()
+        if block in ("theend", T_POISON):
+            self.start_pos = pre_start_pos
+            return block
 
         self.start_pos = pre_start_pos
 
-        return ElseBlock(nodes, self.start_pos + self.cur_tok.pos)
+        return ElseBlock(
+            block.body,
+            self.start_pos + block.span
+        )
 
     def parse_while(self) -> WhileBlock | str:
 
@@ -870,21 +877,19 @@ class Parser:
         pre_start_pos = self.start_pos
         self.start_pos = self.cur_tok.pos
 
-        nodes = self.parse_block()
-        if nodes == T_POISON:
+        block = self.parse_block()
+        if block in ("theend", T_POISON):
             self.start_pos = pre_start_pos
-            return T_POISON
-        if nodes == "theend":
-            return nodes
+            return block
 
         # restore
         self.start_pos = pre_start_pos
 
         wb = WhileBlock(
             cond_expr,
-            nodes,
+            block.body,
             DefaultBlock(),
-            self.start_pos + self.cur_tok.pos
+            self.start_pos + block.span
         )
 
         # brance checking
@@ -933,7 +938,7 @@ class Parser:
                     "P0334",
                     self.start_pos + last_pos
                 ))
-                return T_POISON
+                return "theend"
 
             return CallNode(iden, [], self.start_pos + last_pos)
 
@@ -948,6 +953,7 @@ class Parser:
                     "P0726",
                     self.start_pos + self.cur_tok.pos
                 ))
+                return T_POISON
 
             res = self.expr()
             if res is None:
@@ -970,6 +976,7 @@ class Parser:
                         "P0159",
                         self.start_pos + last_pos
                     ))
+                    return "theend"
             # else
         # end while
 
@@ -989,11 +996,11 @@ class Parser:
                 "P0356",
                 self.start_pos + last_pos
             ))
-            return T_POISON
+            return "theend"
 
         return CallNode(iden, params, self.start_pos + self.cur_tok.pos)
 
-    def parse_block(self) -> list[Node | DefaultBlock] | str:
+    def parse_block(self) -> DefaultBlock | str:
 
         if self.expect(T_LPAN2, isType=True):
             self.diagctx.emit(Diagnostics(
@@ -1011,7 +1018,7 @@ class Parser:
                 "P0935",
                 self.start_pos + last_pos
             ))
-            return T_POISON
+            return "theend"
 
         nodes = []
         pre_start_pos = self.start_pos
@@ -1030,11 +1037,13 @@ class Parser:
             nodes.append(res)
 
         self.start_pos = pre_start_pos
+        last_pos = self.cur_tok.pos
+        _ = self.next_tok()
 
-        if self.next_tok():
-            return "theend"
-
-        return nodes
+        return DefaultBlock(
+            body=nodes,
+            span=self.start_pos+last_pos
+        )
 
     def expect_eos(self, node):
 
@@ -1097,7 +1106,7 @@ class Parser:
                     "P0537",
                     iden_name.pos
                 ))
-                return T_POISON
+                return "theend"
 
             # means this is an assign node
             if self.cur_tok == T_EQ:
@@ -1124,8 +1133,7 @@ class Parser:
             self.diagctx.emit(err)
             return T_POISON
 
-        if self.next_tok():
-            return "theend"
+        _ = self.next_tok()
 
         return res
 

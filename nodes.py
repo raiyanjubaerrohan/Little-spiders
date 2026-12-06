@@ -13,7 +13,6 @@ from utils import (
     name_generator,
 
     Context,
-    getCurrectType,
     CodegenError,
     Symbol,
 )
@@ -526,8 +525,12 @@ class ContinueNode(Node):
 
 # this starts a new origin
 class DefaultBlock:
-    def __init__(self):
-        self.body = []
+    def __init__(self, body = None, span = None):
+        self.body = body if body is not None else []
+        if span is not None:
+            self.span = span
+        else:
+            self.span = Span((0, 0), (1, 1))
 
     def __repr__(self):
         body = repr(self.body).replace('[','').replace(']','').replace(',',';')
@@ -550,8 +553,8 @@ class DefaultBlock:
 
 class IfElseBlock(DefaultBlock):
     def __init__(self, cond: Node, body: list[Node | DefaultBlock], else_block : DefaultBlock, span: Span):
+        super().__init__(body)
         self.cond = cond # a node instance
-        self.body = body # a list of nodes
         self.else_block = else_block # the else block
         self.span = span # the span
 
@@ -560,7 +563,7 @@ class IfElseBlock(DefaultBlock):
         pre_pepr = super().__repr__()
         else_repr = repr(self.else_block)
 
-        return f"if {cond} {pre_pepr} {else_repr}"
+        return f"if {cond} {pre_pepr} else {else_repr}"
 
     def codegen(self, ctx) -> Context:
 
@@ -610,7 +613,7 @@ class IfElseBlock(DefaultBlock):
 
 class ElseBlock(DefaultBlock):
     def __init__(self, body: list[Node | DefaultBlock], span: Span):
-        self.body = body
+        super().__init__(body)
         self.span = span
 
     def codegen(self, ctx) -> Context:
@@ -637,12 +640,12 @@ class ElseBlock(DefaultBlock):
         return ctx
 
     def __repr__(self):
-        return f"else {super().__init__()}"
+        return f"{super().__init__()}"
 
 class WhileBlock(DefaultBlock):
     def __init__(self, cond, body, else_block, span):
+        super().__init__(body)
         self.cond = cond
-        self.body = body
         self.else_block = else_block
         self.span = span
 
@@ -650,7 +653,7 @@ class WhileBlock(DefaultBlock):
         cond = repr(self.cond)
         pre_repr = super().__repr__()
         else_repr = repr(self.else_block)
-        return f"while {cond} {pre_repr} {else_repr}"
+        return f"while {cond} {pre_repr} else {else_repr}"
 
     def codegen(self, ctx):
 

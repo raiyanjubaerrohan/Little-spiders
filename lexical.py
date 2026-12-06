@@ -405,9 +405,10 @@ class Lexer:
             ))
             return None
 
+        result = None
         # if we immidieatly encoundter the closing quote
         if self.cur == '\'':
-            return Token(
+            result = Token(
                 T_SQUTE,
                 Span(start, (self.ln+1, self.span_cur+1)),
                 chr(0),
@@ -418,7 +419,7 @@ class Lexer:
             if res == "error":
                 return None
 
-            return Token(
+            result = Token(
                 T_SQUTE,
                 Span(start, (self.ln+1, self.span_cur+1)),
                 res,
@@ -426,7 +427,7 @@ class Lexer:
             )
 
         else:
-            return Token(
+            result = Token(
                 T_SQUTE,
                 Span(start, (self.ln+1, self.span_cur+1)),
                 self.cur,
@@ -446,6 +447,8 @@ class Lexer:
 
         # the single quote
         self.next_chr()
+
+        return result
     # end
 
     def makeEscapeSequence(self) -> str | None:

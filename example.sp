@@ -1,2 +1,3 @@
-let x = 20+;
+if 0 == 0 {print("hell");
+}
 

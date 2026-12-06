@@ -97,7 +97,8 @@ while running:
     raw_ast = parser.parse()
     if raw_ast == "theend": break
     print(raw_ast)
-
+    diagctx.render()
+    sys.exit(1)
     # resolve
     resolver.load(raw_ast, ctx)
     sym_ast = resolver.resolve()

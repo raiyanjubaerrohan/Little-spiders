@@ -1,6 +1,5 @@
 from utils import isGreaterThanOrEqualsToStart, isSmallerThanEnd
 
-
 class Span:
     def __init__(
         self,
@@ -46,7 +45,10 @@ class Diagnostics:
         self.span = span
         self.smsg = smsg
         self.help = _help
-        self.level = level
+        if level in ("error", "warning", "note"):
+            self.level = level
+        else:
+            raise ValueError(f"the level {level} does not exists")
 
     def __eq__(self, other):
 
