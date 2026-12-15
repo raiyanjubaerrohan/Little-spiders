@@ -18,78 +18,75 @@ from nodes import (
     ElseBlock,
     CallNode,
     DefaultBlock,
-    _Cast,
     CastIntToFlo,
     CastFloToInt,
     CastIntHigh,
     CastIntLow,
     CastFloHigh,
     CastFloLow,
-)
-
-from llvmlite.ir import (
-	FloatType,
-	IntType,
-	DoubleType,
-	PointerType,
+    # BaseType,
+    IntType,
+    FloatType,
+    PointerType,
+    # ArrayType,
 )
 
 from diagnostical import Diagnostics
-from utils import T_POISON
+from utils import T_POISON, Container
 
 type_casting = {
-    "double": {
-        "float": CastFloHigh,
-        "long": CastIntToFlo,
-        "int": CastIntToFlo,
-        "short": CastIntToFlo,
-        "char": CastIntToFlo,
-        "bool": CastIntToFlo
+    "float64": {
+        "float32": CastFloHigh,
+        "int64": CastIntToFlo,
+        "int32": CastIntToFlo,
+        "int16": CastIntToFlo,
+        "int8": CastIntToFlo,
+        "int1": CastIntToFlo
     },
 
-    "float": {
-        "double": CastFloLow,
-        "long": CastIntToFlo,
-        "int": CastIntToFlo,
-        "short": CastIntToFlo,
-        "char": CastIntToFlo,
-        "bool": CastIntToFlo
+    "float32": {
+        "float64": CastFloLow,
+        "int64": CastIntToFlo,
+        "int32": CastIntToFlo,
+        "int16": CastIntToFlo,
+        "int8": CastIntToFlo,
+        "int1": CastIntToFlo
     },
 
-    "long": {
-        "double": CastFloToInt,
-        "float": CastFloToInt,
-        "int": CastIntHigh,
-        "short": CastIntHigh,
-        "char": CastIntHigh,
-        "bool": CastIntHigh
+    "int64": {
+        "float64": CastFloToInt,
+        "float32": CastFloToInt,
+        "int32": CastIntHigh,
+        "int16": CastIntHigh,
+        "int8": CastIntHigh,
+        "int1": CastIntHigh
     },
 
-    "int": {
-        "double": CastFloToInt,
-        "float": CastFloToInt,
-        "long": CastIntLow,
-        "short": CastIntHigh,
-        "char": CastIntHigh,
-        "bool": CastIntHigh
+    "int32": {
+        "float64": CastFloToInt,
+        "float32": CastFloToInt,
+        "int64": CastIntLow,
+        "int16": CastIntHigh,
+        "int8": CastIntHigh,
+        "int1": CastIntHigh
     },
 
-    "short": {
-        "double": CastFloToInt,
-        "float": CastFloToInt,
-        "long": CastIntLow,
-        "int": CastIntLow,
-        "char": CastIntHigh,
-        "bool": CastIntHigh
+    "int16": {
+        "float64": CastFloToInt,
+        "float32": CastFloToInt,
+        "int64": CastIntLow,
+        "int32": CastIntLow,
+        "int8": CastIntHigh,
+        "int1": CastIntHigh
     },
 
-    "char": {
-        "double": CastFloToInt,
-        "float": CastFloToInt,
-        "long": CastIntLow,
-        "int": CastIntLow,
-        "short": CastIntLow,
-        "bool": CastIntHigh
+    "int8": {
+        "float64": CastFloToInt,
+        "float32": CastFloToInt,
+        "int64": CastIntLow,
+        "int32": CastIntLow,
+        "int16": CastIntLow,
+        "int1": CastIntHigh
     }
 }
 
@@ -107,20 +104,24 @@ class Symanticizer:
     def simanticize_varDecNode(self) -> VarDeclareNode | str:
         varDec = self.cur_node
         self.cur_node = varDec.expr
-        self.exp_type = varDec.value.sp_type
 
         expr = self.simanticize()
+        if expr == T_POISON:
+            return T_POISON
 
-        self.cur_node = expr
-        comp_res = self.make_compatible(varDec.value.sp_type, expr.sp_type)
+        self.cur_node = varDec
+        comp_res = self.make_compatible(expr)
+        if comp_res == T_POISON:
+            return T_POISON
 
         # return a fresh one
-        newVarDec =  VarDeclareNode(
+        newVarDec = VarDeclareNode(
             varDec.value,
             varDec.span,
             comp_res.sp_type,
             comp_res
         )
+
         newVarDec.value.sp_type = comp_res.sp_type
 
         return newVarDec
@@ -132,11 +133,13 @@ class Symanticizer:
         self.exp_type = node.value.sp_type
         self.cur_node = node.expr
         expr = self.simanticize()
+        if expr == T_POISON:
+            return T_POISON
 
-        self.cur_node = expr
-        comp_res = self.make_compatible(
-            node.value.sp_type, expr.sp_type
-        )
+        self.cur_node = node
+        comp_res = self.make_compatible(expr)
+        if comp_res == T_POISON:
+            return T_POISON
 
         # I do not need the right type,
         # because I have one in
@@ -144,69 +147,78 @@ class Symanticizer:
 
         return VarAssignNode(node.value, comp_res, node.span)
 
-    def simanticize_opNode(self):
+    def simanticize_opNode(self) -> BinOpNode | BitOpNode | str:
 
         tree = self.cur_node
-        optype = type(tree) # I am using some python hacks
+        optype = type(tree)  # I am using some python hacks
 
-        ### lhs
+        # lhs
         self.cur_node = tree.lhs
         res_lhs = self.simanticize()
-        if self.exp_type == "string":
+        if res_lhs == T_POISON:
+            return T_POISON
+
+        if self.exp_type == "int8 ptr":
             self.diagctx.emit(Diagnostics(
-                "we can not do any operation with strings, but you have somehow put a operation after it.",
+                "we can not do any operation with strings, but you have "
+                "somehow put a operation after it.",
                 "S0389",
                 tree.span,
                 smsg="remove this string with another data type"
             ))
             return T_POISON
 
-        ### rhs
+        # rhs
         self.cur_node = tree.rhs
         res_rhs = self.simanticize()
-        if self.exp_type == "string":
+        if res_rhs == T_POISON:
+            return T_POISON
+
+        if self.exp_type == "int8 ptr":
             self.diagctx.emit(Diagnostics(
-                "we can not do any operation with strings, but you have somehow put a operation before it.",
+                "we can not do any operation with strings, but you have "
+                "somehow put a operation before it.",
                 "S0389",
                 tree.span,
                 smsg="remove this string with another data type"
             ))
             return T_POISON
 
-        ty_lhs, ty_rhs = self.align_type(
-            res_lhs,
-            res_rhs
-        )
-        #this will set self.exp_type automatically
+        ty_lhs, ty_rhs = self.align_type(res_lhs, res_rhs)
+        # this will set self.exp_type automatically
 
         opNode = optype(tree.value, ty_lhs, ty_rhs, tree.span)
         opNode.sp_type = self.exp_type
 
         return opNode
 
-
     def simanticize_compareNode(self):
-
         tree = self.cur_node
 
-        ### lhs
+        # lhs
         self.cur_node = tree.lhs
         res_lhs = self.simanticize()
-        if self.exp_type == "string":
+        if res_lhs == T_POISON:
+            return T_POISON
+        if self.exp_type == "int8 ptr":
             self.diagctx.emit(Diagnostics(
-                "we can not do any operation with strings, but you have somehow put a operation after it.",
+                "we can not do any operation with strings, but you have "
+                "somehow put a operation after it.",
                 "S0389",
                 tree.span,
                 smsg="remove this string with another data type"
             ))
             return T_POISON
 
-        ### rhs
+        # rhs
         self.cur_node = tree.rhs
         res_rhs = self.simanticize()
-        if self.exp_type == "string":
+        if res_rhs == T_POISON:
+            return T_POISON
+        if self.exp_type == "int8 ptr":
             self.diagctx.emit(Diagnostics(
-                "we can not do any operation with strings, but you have somehow put a operation after it.",
+                "we can not do any operation with strings, but you have "
+                "somehow put a operation after it.",
                 "S0389",
                 tree.span,
                 smsg="remove this string with another data type"
@@ -221,10 +233,10 @@ class Symanticizer:
 
         cmpNode = CompareNode(tree.value, ty_lhs, ty_rhs, tree.span)
 
-        cmpNode.sp_type = "bool"
+        cmpNode.sp_type = "int1"
         cmpNode.mean_type = self.exp_type
 
-        self.exp_type = "bool"
+        self.exp_type = "int1"
 
         return cmpNode, None
 
@@ -245,13 +257,20 @@ class Symanticizer:
         elif isinstance(self.cur_node, CompareNode):
             return self.simanticize_compareNode()
 
-        elif isinstance(self.cur_node, (ConstantNode, BitNode)):
-            self.exp_type = self.cur_node.sp_type
+        elif isinstance(self.cur_node, (ConstantNode, BitNode, StringNode)):
+            res_type = self.get_currect_type()
+            if res_type == T_POISON:
+                return T_POISON
+
+            self.cur_node.sp_type = res_type
             return self.cur_node
 
         elif isinstance(self.cur_node, VarFetchNode):
-            self.exp_type = self.cur_node.value.sp_type
-            self.cur_node.sp_type = self.exp_type
+            self.cur_node.sp_type = self.cur_node.value.sp_type
+
+            # we are assinging the previously calculted
+            # type in the current type
+            # and we are also setting the self.exp_type
 
             return self.cur_node
 
@@ -260,20 +279,14 @@ class Symanticizer:
 
             self.cur_node = node.value
             res_node = self.simanticize()
-            right_type = self.get_currect_type()
+            if res_node == T_POISON:
+                return T_POISON
 
             # new node, fresh one
             newNode = type(node)(res_node, node.span)
             newNode.sp_type = res_node.sp_type
 
-            # set the sp_type of value
-            newNode.value.sp_type = right_type
-
             return newNode
-
-        elif isinstance(self.cur_node, StringNode):
-            self.exp_type = "string"
-            return self.cur_node
 
         elif isinstance(self.cur_node, CallNode):
             return self.simanticize_callNode()
@@ -293,13 +306,38 @@ class Symanticizer:
         elif isinstance(self.cur_node, DefaultBlock):
             return self.cur_node
 
-        self.diagctx.emit(Diagnostics(
-            "internal error: {type(self.cur_node)} did not match any type of the list",
-            "E0003",
-            self.cur_node.span,
-            _help="if you are developer, please check it yourself."
-        ))
+        else:
+            self.diagctx.emit(Diagnostics(
+                "internal error: {type(self.cur_node)} did not "
+                "match any type of the list",
+                "E0003",
+                self.cur_node.span,
+                _help="if you are developer, please check it yourself."
+            ))
 
+        return T_POISON
+
+    def get_currect_type(self):
+
+        match self.cur_node.sp_type:
+            case "int":
+                return IntType(32, self.cur_node.span)
+            case "char":
+                return IntType(8, self.cur_node.span)
+            case "float":
+                return FloatType(32, self.cur_node.span)
+            case "string":
+                return PointerType(
+                    IntType(8, self.cur_node.span),
+                    self.cur_node.span
+                )
+
+        # the interpreter only comes here if nothing matched
+        self.diagctx.emit(Diagnostics(
+            f": internal error: no type matched {self.cur_node.sp_type}",
+            "S0209",
+            self.cur_node.span
+        ))
         return T_POISON
 
     def simanticize_callNode(self) -> CallNode | str:
@@ -312,27 +350,25 @@ class Symanticizer:
 
             if g_params != e_params:
                 self.diagctx.emit(Diagnostics(
-                    f"the function {node.name} takes {e_params} arg(s)"   # it is the
-                    f"but you have passed {g_params} arg(s)",             # main msg
+                    f"the function {node.name} takes {e_params} arg(s)"
+                    f"but you have passed {g_params} arg(s)",
                     "S0579",
                     node.span
                 ))
                 return T_POISON
-            #else
+            # else
 
             typed_params = []
-            for n in range(g_params): # or e_params
-                self.exp_type = node.sp_type["params_type"][n]
+            for n in range(g_params):  # or e_params
+                # self.exp_type = node.sp_type["params_type"][n]
                 self.cur_node = node.params[n]
 
                 res = self.simanticize()
-                if res == T_POISON: return T_POISON
+                if res == T_POISON:
+                    return T_POISON
 
                 self.cur_node = res
-                comp_res = self.make_compatible(
-                    node.sp_type["params_type"][n],
-                    res.sp_type
-                )
+                comp_res = self.make_compatible()
 
                 typed_params.append(comp_res)
 
@@ -343,14 +379,14 @@ class Symanticizer:
 
             return callNode
 
-        #else
+        # else
         g_params = len(node.params)
         e_params = len(node.sp_type["params_type"])
 
-        if g_params < e_params: # the opposite case
+        if g_params < e_params:  # the opposite case
             self.diagctx.emit(Diagnostics(
-                f"the function {node.name} takes {e_params} arg(s)" # it is the
-                f"but you have passed {g_params} arg(s)",           # main msg
+                f"the function {node.name} takes {e_params} arg(s)"
+                f"but you have passed {g_params} arg(s)",
                 "S0579",
                 node.span
             ))
@@ -365,7 +401,8 @@ class Symanticizer:
 
             # simanticize
             res = self.simanticize()
-            if res == T_POISON: return T_POISON
+            if res == T_POISON:
+                return T_POISON
 
             # make compatible
             self.cur_node = res
@@ -384,7 +421,8 @@ class Symanticizer:
 
             # simanticize
             res = self.simanticize()
-            if res == T_POISON: return T_POISON
+            if res == T_POISON:
+                return T_POISON
 
             # get sp type
             self.exp_type = res.sp_type
@@ -410,7 +448,8 @@ class Symanticizer:
         # the condition
         self.cur_node = if_block.cond
         res_cond = self.simanticize()
-        if res_cond == T_POISON: return T_POISON
+        if res_cond == T_POISON:
+            return T_POISON
 
         res_cond.sp_type = IntType(1)
 
@@ -420,12 +459,16 @@ class Symanticizer:
         for stmt in if_block.body:
             self.cur_node = stmt
             res = self.simanticize()
+            if res == T_POISON:
+                return T_POISON
 
             stmts.append(res)
 
         # the else block
         self.cur_node = if_block.else_block
         res_else_block = self.simanticize()
+        if res_else_block == T_POISON:
+            return T_POISON
 
         return IfElseBlock(res_cond, stmts, res_else_block, if_block.span)
 
@@ -436,7 +479,8 @@ class Symanticizer:
         # the condition
         self.cur_node = while_block.cond
         res_cond = self.simanticize()
-        if res_cond == T_POISON: return T_POISON
+        if res_cond == T_POISON:
+            return T_POISON
 
         res_cond.sp_type = IntType(1)
 
@@ -445,12 +489,13 @@ class Symanticizer:
         for stmt in while_block.body:
             self.cur_node = stmt
             res = self.simanticize()
-
             stmts.append(res)
 
         # the else block
         self.cur_node = while_block.else_block
         res_else_block = self.simanticize()
+        if res_else_block == T_POISON:
+            return T_POISON
 
         return WhileBlock(res_cond, stmts, res_else_block, while_block.span)
 
@@ -463,261 +508,210 @@ class Symanticizer:
         for stm in else_block.body:
             self.cur_node = stm
             res = self.simanticize()
-
             stmts.append(res)
 
         return ElseBlock(stmts, else_block.span)
 
-    def get_currect_type(self) -> IntType | DoubleType | FloatType | PointerType | None:
-        if self.exp_type == "long":
-            return IntType(64)
-
-        if self.exp_type == "int":
-            return IntType(32)
-
-        if self.exp_type == "short":
-            return IntType(16)
-
-        if self.exp_type == "char":
-            return IntType(8)
-
-        if self.exp_type == "bool":
-            return IntType(1)
-
-        if self.exp_type == "double":
-            return DoubleType()
-
-        if self.exp_type == "float":
-            return FloatType()
-
-        if self.exp_type == "string":
-            return IntType(8).as_pointer()
-
-        self.diagctx.emit(Diagnostics(
-            f"the type {self.exp_type} did not match any type in the list.",
-            "S0689",
-            self.cur_node.span
-        ))
-
     def align_type(self, lhs, rhs) -> tuple[Node, Node]:
 
-        if "double" in (lhs.sp_type, rhs.sp_type):
+        if "float64" in Container(lhs.sp_type, rhs.sp_type):
             # means lhs or rhs is "double"
 
             temp = self.cur_node
-            #temporary var to store the current node
+            # temporary var to store the current node
 
-            self.cur_node = lhs #for passing in select_type
+            self.cur_node = lhs  # for passing in select_type
             lhs = self.select_type(
-                DoubleType(),
-                "double",
-                **type_casting["double"]
+                FloatType(64, lhs.span),
+                "float64",
+                **type_casting["float64"]
             )
+            if lhs == T_POISON:
+                return T_POISON
 
             self.cur_node = rhs
             rhs = self.select_type(
-                DoubleType(),
-                "double",
-                **type_casting["double"]
+                FloatType(64, rhs.span),
+                "float64",
+                **type_casting["float64"]
             )
+            if rhs == T_POISON:
+                return T_POISON
 
-            #at very end reassign the current node to be currect
+            # at very end reassign the current node to be currect
             self.cur_node = temp
-            self.exp_type = "double"
-
             return lhs, rhs
 
-        if "float" in (lhs.sp_type, rhs.sp_type):
+        if "float32" in Container(lhs.sp_type, rhs.sp_type):
 
-            #same as upper check
+            # same as upper check
             temp = self.cur_node
 
             self.cur_node = lhs
             lhs = self.select_type(
-                FloatType(),
-                "float",
-                **type_casting["float"]
+                FloatType(32, lhs.span),
+                "float32",
+                **type_casting["float32"]
             )
+            if lhs == T_POISON:
+                return T_POISON
 
             self.cur_node = rhs
             rhs = self.select_type(
-                FloatType(),
-                "float",
-                **type_casting["float"]
+                FloatType(32, rhs.span),
+                "float32",
+                **type_casting["float32"]
             )
+            if rhs == T_POISON:
+                return T_POISON
 
             self.cur_node = temp
-            self.exp_type = "float"
-
             return lhs, rhs
 
-        if "long" in (lhs.sp_type, rhs.sp_type):
+        if "int64" in Container(lhs.sp_type, rhs.sp_type):
             temp = self.cur_node
 
             self.cur_node = lhs
             lhs = self.select_type(
-                IntType(64),
-                "long",
-                **type_casting["long"]
+                IntType(64, lhs.span),
+                "int64",
+                **type_casting["int64"]
             )
+            if lhs == T_POISON:
+                return T_POISON
 
             self.cur_node = rhs
             rhs = self.select_type(
-                IntType(64),
-                "long",
-                **type_casting["long"]
+                IntType(64, rhs.span),
+                "int64",
+                **type_casting["int64"]
             )
+            if rhs == T_POISON:
+                return T_POISON
 
             self.cur_node = temp
-            self.exp_type = "long"
-
             return lhs, rhs
 
-        if "int" in (lhs.sp_type, rhs.sp_type):
-
-            temp = self.cur_node
-
-            self.cur_node = lhs
-            lhs = self.select_type(
-                IntType(32),
-                "int",
-                **type_casting["int"]
-            )
-
-            self.cur_node = rhs
-            rhs = self.select_type(
-                IntType(32),
-                "int",
-                **type_casting["int"]
-            )
-
-            self.cur_node = temp
-            self.exp_type = "int"
-
-            return lhs, rhs
-
-        if "short" in (lhs.sp_type, rhs.sp_type):
+        if "int32" in Container(lhs.sp_type, rhs.sp_type):
 
             temp = self.cur_node
 
             self.cur_node = lhs
             lhs = self.select_type(
-                IntType(16),
-                "short",
-                **type_casting["short"]
+                IntType(32, lhs.span),
+                "int32",
+                **type_casting["int32"]
             )
+            if lhs == T_POISON:
+                return T_POISON
 
             self.cur_node = rhs
             rhs = self.select_type(
-                IntType(16),
-                "short",
-                **type_casting["short"]
+                IntType(32, rhs.span),
+                "int32",
+                **type_casting["int32"]
             )
+            if rhs == T_POISON:
+                return T_POISON
 
             self.cur_node = temp
-            self.exp_type = "short"
-
             return lhs, rhs
 
-        if "char" in (lhs.sp_type, rhs.sp_type):
-            #this is different because of optimization
-            if lhs == "bool":
-                lhs.sp_type = IntType(1)
-                lhs = CastIntHigh(lhs, IntType(8), lhs.span)
+        if "int16" in Container(lhs.sp_type, rhs.sp_type):
 
-            if rhs == "bool":
-                rhs.sp_type = IntType(1)
-                rhs = CastIntHigh(rhs, IntType(8), rhs.span)
+            temp = self.cur_node
 
-            self.exp_type = "char"
+            self.cur_node = lhs
+            lhs = self.select_type(
+                IntType(16, lhs.span),
+                "int16",
+                **type_casting["int16"]
+            )
+            if lhs == T_POISON:
+                return T_POISON
+
+            self.cur_node = rhs
+            rhs = self.select_type(
+                IntType(16, rhs.span),
+                "int16",
+                **type_casting["int16"]
+            )
+            if rhs == T_POISON:
+                return T_POISON
+
+            self.cur_node = temp
+            return lhs, rhs
+
+        if "int8" in Container(lhs.sp_type, rhs.sp_type):
+            # this is different because of optimization
+            if lhs == "int1":
+                lhs.sp_type = IntType(1, lhs.span)
+                lhs = CastIntHigh(
+                    lhs,
+                    IntType(8, lhs.span),
+                    lhs.span
+                )
+
+            if rhs == "int1":
+                rhs.sp_type = IntType(1, rhs.span)
+                rhs = CastIntHigh(
+                    rhs,
+                    IntType(8, rhs.span),
+                    rhs.span
+                )
 
             return lhs, rhs
 
         # the default
-        self.exp_type = "bool" # every operand is boolean
+        # every operand is boolean
         return lhs, rhs
 
-    def make_compatible(self, target: str, given: str) -> Node:
+    def make_compatible(self, target: Node) -> Node:
 
-        # we assume that the rhs node is self.cur_node
-        if target in ("", given, 0):
+        # we assume that target is the expr node
+        # and self.cur_node is the previous node
 
-            self.exp_type = self.cur_node.sp_type
-            sp_type = self.get_currect_type()
+        if self.cur_node.sp_type in Container(0, "", "base"):
+            return target
 
-            self.cur_node.sp_type = sp_type
-
-            return self.cur_node
+        # else
+        if self.cur_node.sp_type.is_pointer():
+            self.diagctx.emit(Diagnostics(
+                "sorry but you have to explicitly cast to pointer type",
+                "S0549",
+                target.span,
+                _help="cast type by `(base ptr)operand`"
+            ))
+            return T_POISON
 
         # else
 
-        # bring the sp type
-        self.exp_type = target
-        sp_tp_target = self.get_currect_type()
+        tmp = self.cur_node.sp_type
+        self.cur_node = target
 
-        # select the type
-        typed_res = self.select_type(
-            sp_tp_target,
-            target,
-            **type_casting[target]
+        result = self.select_type(
+            tmp,
+            repr(tmp),
+            **type_casting[repr(tmp)]
         )
 
-        # get currect type
-        self.exp_type = typed_res.sp_type
-        sp_type = self.get_currect_type()
-
-        typed_res.sp_type = sp_type
-
-        # return the type
-        return typed_res
+        return result  # we do not care about the result
+        # because it will be handled in the caller
 
     def select_type(
         self,
-        base_type, # sp type instance
+        base_type,  # sp type instance
         base_str,
-        **cast_types #the reference of casting type
-    ) -> tuple[str, Node, None] | tuple[None, None, Exception]:
+        **cast_types  # the reference of casting type
+    ) -> str | Node:
 
-        current_type = ""
+        current_type = repr(self.cur_node.sp_type)
 
-        if self.cur_node == "int":
-            self.cur_node.sp_type = IntType(32)
-            current_type = "int"
-
-        elif self.cur_node == "char":
-            self.cur_node.sp_type = IntType(8)
-            current_type = "char"
-
-        elif self.cur_node == "short":
-            self.cur_node.sp_type = IntType(16)
-            current_type = "short"
-
-        elif self.cur_node == "bool":
-            self.cur_node.sp_type = IntType(1)
-            current_type = "bool"
-
-        elif self.cur_node == "float":
-            self.cur_node.sp_type = FloatType()
-            current_type = "float"
-
-        elif self.cur_node == "double":
-            self.cur_node.sp_type = DoubleType()
-            current_type = "double"
-
-        elif self.cur_node == "string":
-            self.cur_node.sp_type = IntType(8).as_pointer()
-            current_type = "string"
-
-        elif self.cur_node != base_str:
-            self.diagctx.emit(Diagnostics(
-                f"unable to cast {self.cur_node}",
-                "S0297",
-                self.cur_node.span
-            ))
-
+        # cast_types contains every possible cast types
+        # so if it is not in cast_types, it is an error
         if current_type in cast_types:
 
-            if current_type == "string":
+            if current_type == "int8 ptr":
                 self.diagctx.emit(Diagnostics(
                     "we can not convert string to something else",
                     "S0389",
@@ -725,12 +719,21 @@ class Symanticizer:
                 ))
                 return T_POISON
 
-            #else
-            return cast_types[current_type](self.cur_node, base_type)
+            # else
+            return cast_types[current_type](
+                self.cur_node,
+                base_type,
+                self.cur_node.span
+            )
 
-        #else
+        # else
+        # there is nothing but itself and a non valid type
+        if self.cur_node != base_str:
+            self.diagctx.emit(Diagnostics(
+                "unable to cast",
+                "S0297",
+                self.cur_node.span
+            ))
+            return T_POISON
+
         return self.cur_node
-
-    #end
-#end
-

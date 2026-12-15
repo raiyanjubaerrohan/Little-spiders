@@ -59,29 +59,24 @@ keywords = (
 
 
 def isSmallerThanEnd(cur, end):
-    if cur[0] >= end[0]:
+    # if line is greater then then false
+    if cur[0] > end[0]:
         return False
-    if cur[0]+1 == end[0]:
-        # means it is the last line to scan
-        return cur[1] < end[1]
-
-    return True
+    # if line is equal or smaller
+    return cur[1] < end[1]
 
 
 def isGreaterThanOrEqualsToStart(cur, start):
+    # if line is smaller than then false
     if cur[0] < start[0]:
         return False
-    if cur[0] == start[0]:
-        return cur[1] >= start[1]
-
-    # it is not small, not equal
-    # means it is greater, so True
-    return True
+    # if line is greater or equals
+    return cur[1] >= start[1]
 
 
 def get_generator():
     n = 0
-    while n <= 103377:
+    while n < 10_000_000:
         yield "stringno"+str(n)
         n += 1
 
@@ -137,3 +132,14 @@ class Symbol:
 class CodegenError(Exception):
     def __init__(self, msg):
         super().__init__(msg)
+
+
+class Container:
+    def __init__(self, *vargs):
+        self.args = vargs
+
+    def __contains__(self, item):
+        for i in self.args:
+            if i == item:
+                return True
+        return False

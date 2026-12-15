@@ -31,8 +31,9 @@ from utils import (
 
 from diagnostical import Span, Diagnostics
 
+
 class Token:
-    def __init__(self, ty, pos: Span, val = 0, typ = 0):
+    def __init__(self, ty, pos: Span, val=0, typ=0):
         self.type = ty
         self.value = val
         self.typer = typ
@@ -97,13 +98,14 @@ class Lexer:
 
             elif self.cur == '\t':  # tab char
                 self.next_chr()
+                self.span_cur += 3
 
             elif self.cur == '+':
                 tokens.append(Token(
                     T_ADD,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -113,7 +115,7 @@ class Lexer:
                     T_SUB,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -123,7 +125,7 @@ class Lexer:
                     T_MUL,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -133,7 +135,7 @@ class Lexer:
                     T_DIV,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -143,7 +145,7 @@ class Lexer:
                     T_MOD,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -153,7 +155,7 @@ class Lexer:
                     T_QUS,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -163,7 +165,7 @@ class Lexer:
                     T_COLON,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -173,7 +175,7 @@ class Lexer:
                     T_COMMA,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -193,7 +195,7 @@ class Lexer:
                     T_LPAN1,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -203,7 +205,7 @@ class Lexer:
                     T_RPAN1,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -213,7 +215,7 @@ class Lexer:
                     T_LPAN2,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -223,7 +225,7 @@ class Lexer:
                     T_RPAN2,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -233,7 +235,7 @@ class Lexer:
                     T_LPAN3,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -243,7 +245,7 @@ class Lexer:
                     T_RPAN3,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -265,7 +267,7 @@ class Lexer:
                     T_EOS,
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     )
                 ))
                 self.next_chr()
@@ -274,15 +276,17 @@ class Lexer:
             elif self.cur == "#":
                 while self.cur not in ('\n', '', None):
                     self.next_chr()
-                self.next_chr()  # to escape the \n or eof
 
+                self.next_chr()  # to escape the \n or eof
+                self.ln += 1
+                self.span_cur = 0
             else:
                 self.diagctx.emit(Diagnostics(
                     f"unknown symbol '{self.cur}' is used",
                     "L0638",
                     Span(
                         (self.ln, self.span_cur),
-                        (self.ln+1, self.span_cur+1)
+                        (self.ln, self.span_cur+1)
                     ),
                     smsg="remove this"
                 ))
@@ -298,10 +302,10 @@ class Lexer:
 
         if self.cur == '=':
             self.next_chr()
-            pos = Span(start_pos, (self.ln+1, self.span_cur+1))
+            pos = Span(start_pos, (self.ln, self.span_cur+1))
             return Token(toktype+"E", pos)
 
-        pos = Span(start_pos, (self.ln+1, self.span_cur+1))
+        pos = Span(start_pos, (self.ln, self.span_cur+1))
         return Token(toktype, pos)
 
     def makeEqs(self):
@@ -312,7 +316,7 @@ class Lexer:
             eqs += self.cur
             self.next_chr()
 
-        pos = Span(start_pos, (self.ln+1, self.span_cur+1))
+        pos = Span(start_pos, (self.ln, self.span_cur+1))
 
         if eqs == '=':
             return Token(T_EQ, pos)
@@ -342,13 +346,15 @@ class Lexer:
 
         while (self.cur is not None and self.cur in NUMBERS+'.'):
 
-            if self.cur == '.': dots += 1
-            if dots > 1: have_error = True
+            if self.cur == '.':
+                dots += 1
+            if dots > 1:
+                have_error = True
 
             num_str += self.cur
             self.next_chr()
 
-        pos = Span(start_pos, (self.ln+1, self.span_cur+1))
+        pos = Span(start_pos, (self.ln, self.span_cur+1))
 
         if have_error:
             self.diagctx.emit(Diagnostics(
@@ -371,13 +377,18 @@ class Lexer:
 
         while self.cur not in (None, '"'):
 
-            if self.cur is None:
-                self.diagctx.emit(Diagnostics(
-                    "we do not like end a string without a pairing \"",
-                    "L0487",
-                    Span(start_pos, (self.ln+1, self.span_cur+1))
-                ))
-                return None
+            if self.cur == '\n':
+                self.ln += 1
+                self.span_cur = -1
+                string += '\n'
+                self.next_chr()
+                continue
+
+            if self.cur == '\t':
+                string += '\t'
+                self.next_chr()
+                self.span_cur += 3
+                continue
 
             if res := self.makeEscapeSequence():
                 string += res
@@ -386,9 +397,17 @@ class Lexer:
 
             self.next_chr()
 
-        self.next_chr()
+        if self.cur is None:
+            self.diagctx.emit(Diagnostics(
+                "we do not like to end a string without a pairing \"",
+                "L0487",
+                Span(start_pos, (self.ln, self.span_cur+1))
+            ))
+            return None
 
-        pos = Span(start_pos, (self.ln+1, self.span_cur+1))
+        self.next_chr()  # consume the "
+
+        pos = Span(start_pos, (self.ln, self.span_cur+1))
 
         return Token(T_LITERAL, pos, str(string), "string")
 
@@ -401,16 +420,18 @@ class Lexer:
             self.diagctx.emit(Diagnostics(
                 "we expect some character after a single quote",
                 "L0583",
-                Span(start, (self.ln+1, self.span_cur+1))
+                Span(start, (self.ln, self.span_cur+1))
             ))
             return None
 
         result = None
         # if we immidieatly encoundter the closing quote
         if self.cur == '\'':
-            result = Token(
+            self.next_chr()  # consume the ending '
+
+            return Token(
                 T_SQUTE,
-                Span(start, (self.ln+1, self.span_cur+1)),
+                Span(start, (self.ln, self.span_cur+1)),
                 chr(0),
                 "char"
             )
@@ -421,7 +442,7 @@ class Lexer:
 
             result = Token(
                 T_SQUTE,
-                Span(start, (self.ln+1, self.span_cur+1)),
+                Span(start, (self.ln, self.span_cur+1)),
                 res,
                 "char"
             )
@@ -429,7 +450,7 @@ class Lexer:
         else:
             result = Token(
                 T_SQUTE,
-                Span(start, (self.ln+1, self.span_cur+1)),
+                Span(start, (self.ln, self.span_cur+1)),
                 self.cur,
                 "char"
             )
@@ -441,7 +462,7 @@ class Lexer:
             self.diagctx.emit(Diagnostics(
                 "we expeced one charaacter not a bunch of them",
                 "L0937",
-                Span(start, (self.ln+1, self.span_cur+1))
+                Span(start, (self.ln, self.span_cur+1))
             ))
             return None
 
@@ -472,7 +493,7 @@ class Lexer:
             self.diagctx.emit(Diagnostics(
                 f"invalid escape sequence '\\{self.cur}' is used",
                 "L0663",
-                Span(start_pos, (self.ln+1, self.span_cur+1)),
+                Span(start_pos, (self.ln, self.span_cur+1)),
                 smsg="remove this"
             ))
             return "error"
@@ -489,7 +510,7 @@ class Lexer:
 
             self.next_chr()
 
-        pos = Span(start_pos, (self.ln+1, self.span_cur+1))
+        pos = Span(start_pos, (self.ln, self.span_cur+1))
 
         if iden in keywords:
             return Token(T_KEY, pos, str(iden))

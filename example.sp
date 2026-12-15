@@ -1,3 +1,1 @@
-if 0 == 0 {print("hell");
-}
-
+let a: int = 'a';

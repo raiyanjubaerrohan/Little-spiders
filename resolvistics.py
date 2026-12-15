@@ -9,12 +9,6 @@ from nodes import (
     BitOpNode,
     CompareNode,
     _Cast,
-    CastFloToInt,
-    CastIntToFlo,
-    CastIntHigh,
-    CastIntLow,
-    CastFloLow,
-    CastFloHigh,
     VarAssignNode,
     VarDeclareNode,
     VarFetchNode,
@@ -125,7 +119,8 @@ class Resolver:
         params = []
         for self.cur_node in tree.params:
             expr = self.resolve()
-            if expr == T_POISON: return T_POISON
+            if expr == T_POISON:
+                return T_POISON
             params.append(expr)
 
         if tree.value not in self.ctx.function_ptr:
@@ -180,7 +175,8 @@ class Resolver:
         if isinstance(tree, VarAssignNode):
             self.cur_node = tree.expr
             temp_expr = self.resolve()
-            if temp_expr == T_POISON: return T_POISON
+            if temp_expr == T_POISON:
+                return T_POISON
 
             for sp in reversed(range(self.scope+1)):
                 dict_of_scope = self.variables_ptr[sp]
@@ -209,7 +205,7 @@ class Resolver:
                     return VarFetchNode(dict_of_scope[tree.value], tree.span)
 
             self.diagctx.emit(Diagnostics(
-                f"the variable {tree.value} is not declared "+
+                f"the variable {tree.value} is not declared " +
                 "or valid in this scope",
                 "R0478",
                 tree.span
@@ -219,7 +215,8 @@ class Resolver:
         if isinstance(tree, VarDeclareNode):
             self.cur_node = tree.expr
             temp_expr = self.resolve() if self.cur_node else 0
-            if temp_expr == T_POISON: return T_POISON
+            if temp_expr == T_POISON:
+                return T_POISON
 
             # linking
             tree.value = Symbol(tree.value, tree.sp_type)
@@ -244,5 +241,3 @@ class Resolver:
                 tree.sp_type,
                 temp_expr
             )
-
-

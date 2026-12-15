@@ -51,18 +51,17 @@ class NegNode(Node):
     def codegen(self, ctx) -> Context:
 
         llvm_res = self.value.codegen(ctx).suc_value
-        sp_type = getCurrectType(self.sp_type)
 
-        if sp_type not in (
+        if self.sp_type not in (
             "double", "float",
             "long", "int", "short", "char", "bool"
                 ):
 
             raise CodegenError(
-                f"unknown type {sp_type} for negation operation"
+                f"unknown type {llvm_res} for negation operation"
             )
 
-        if sp_type in ("double", "float"):
+        if self.sp_type in ("double", "float"):
             ctx.suc_value = ctx.builder.fneg(llvm_res)
 
         else:
@@ -71,7 +70,7 @@ class NegNode(Node):
         return ctx
 
     def __repr__(self):
-        return f"-{self.value}"
+        return f"(-{self.value})"
 
 
 class NotNode(Node):
@@ -99,7 +98,7 @@ class ConstantNode(Node):
         return f"Const({self.value}=>{self.sp_type})"
 
     def codegen(self, ctx) -> Context:
-        ctx.suc_value = ir.Constant(self.sp_type, self.value)
+        ctx.suc_value = ir.Constant(self.sp_type.get_type(), self.value)
 
         return ctx
 
@@ -304,8 +303,7 @@ class BitOpNode(Node):
 class _Cast(Node):
     def __init__(self, value, casting_type, span):
         super().__init__(value, span)
-        self.type = casting_type
-        self.sp_type = getCurrectType(casting_type)
+        self.sp_type = casting_type
 
     def codegen(self, ctx):
         return ctx
@@ -316,7 +314,7 @@ class CastFloToInt(_Cast):
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fptosi(
             self.value.codegen(ctx).suc_value,
-            self.type
+            self.sp_type.get_type()
         )
 
         return ctx
@@ -330,7 +328,7 @@ class CastIntToFlo(_Cast):
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.sitofp(
             self.value.codegen(ctx).suc_value,
-            self.type
+            self.sp_type.get_type()
         )
 
         return ctx
@@ -344,13 +342,13 @@ class CastIntLow(_Cast):
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.trunc(
             self.value.codegen(ctx).suc_value,
-            self.type
+            self.sp_type.get_type()
         )
 
         return ctx
 
     def __repr__(self):
-        return f"intLow({self.value} to {self.type})"
+        return f"intLow({self.value} to {self.sp_type})"
 
 
 class CastIntHigh(_Cast):
@@ -358,13 +356,13 @@ class CastIntHigh(_Cast):
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.sext(
             self.value.codegen(ctx).suc_value,
-            self.type
+            self.sp_type.get_type()
         )
 
         return ctx
 
     def __repr__(self):
-        return f"intHigh({self.value} to {self.type})"
+        return f"intHigh({self.value} to {self.sp_type})"
 
 
 class CastFloLow(_Cast):
@@ -372,13 +370,13 @@ class CastFloLow(_Cast):
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fptrunc(
             self.value.codegen(ctx).suc_value,
-            self.type
+            self.sp_type.get_type()
         )
 
         return ctx
 
     def __repr__(self):
-        return f"floatLow({self.value} to {self.type})"
+        return f"floatLow({self.value} to {self.sp_type})"
 
 
 class CastFloHigh(_Cast):
@@ -386,13 +384,13 @@ class CastFloHigh(_Cast):
     def codegen(self, ctx) -> Context:
         ctx.suc_value = ctx.builder.fpext(
             self.value.codegen(ctx).suc_value,
-            self.type
+            self.sp_type.get_type()
         )
 
         return ctx
 
     def __repr__(self):
-        return f"floatHigh({self.value} to {self.type})"
+        return f"floatHigh({self.value} to {self.sp_type})"
 
 
 class VarAssignNode(Node):
@@ -406,8 +404,10 @@ class VarAssignNode(Node):
 
     def codegen(self, ctx) -> Context:
 
-        ctx.suc_value = ctx.builder.store(
-            self.expr.codegen(ctx).suc_value,
+        ctx.suc_value = self.expr.codegen(ctx).suc_value
+
+        ctx.builder.store(
+            ctx.suc_value,
             self.value.ptr,
             align=self.value.ptr.align
         )
@@ -416,13 +416,12 @@ class VarAssignNode(Node):
 
 
 class VarDeclareNode(Node):
-    def __init__(self, value: Symbol, span: Span, type_ = 0, var_expr = 0):
+    def __init__(self, value: Symbol, span: Span, type_=0, var_expr=0):
         super().__init__(value, span)
-        self.expr = var_expr #the expression
-        self.sp_type = type_ #the type, temporary
+        self.expr = var_expr  # the expression
+        self.sp_type = type_  # the type, temporary
 
     def codegen(self, ctx) -> Context:
-
         self.value.ptr = ctx.builder.alloca(
             self.value.sp_type.get_type(),
             name=self.value.name
@@ -438,10 +437,11 @@ class VarDeclareNode(Node):
     def __repr__(self):
         return f"let {self.value}:{self.sp_type} = {self.expr}"
 
+
 class VarFetchNode(Node):
     def __init__(self, value: Symbol, span: Span):
         super().__init__(value, span)
-        self.sp_type = "" #the type, temporary
+        self.sp_type = ""  # the type, temporary
 
     def __repr__(self):
         return f"{self.value}:{self.sp_type}"
@@ -454,12 +454,13 @@ class VarFetchNode(Node):
 
         return ctx
 
+
 class CallNode(Node):
     def __init__(self, value, params: list[Node], span: Span):
         # value: the name, later the ptr
         super().__init__(value, span)
-        self.params = params # the paramiters
-        self.sp_type = "" # the return type, str
+        self.params = params  # the paramiters
+        self.sp_type = ""  # the return type, str
 
     def __repr__(self):
         return f"Call:{self.value}({self.params})->{self.sp_type}"
@@ -475,10 +476,11 @@ class CallNode(Node):
 
         return ctx
 
+
 class BreakNode(Node):
 
-    def __init__(self):
-        self.value = None
+    def __init__(self, span):
+        super().__init__(None, span)
 
     def __repr__(self):
         return "break"
@@ -495,14 +497,15 @@ class BreakNode(Node):
             raise CodegenError("break statement without any loop!")
 
         ctx.should_stop = True
-        ctx.builder.branch(ctx.merge_block) # dead
+        ctx.builder.branch(ctx.merge_block)  # dead
 
         return ctx
 
+
 class ContinueNode(Node):
 
-    def __init__(self):
-        self.value = None
+    def __init__(self, span):
+        super().__init__(None, span)
 
     def __repr__(self):
         return "continue"
@@ -519,13 +522,14 @@ class ContinueNode(Node):
             raise CodegenError("continue statement without any loop!")
 
         ctx.should_stop = True
-        ctx.builder.branch(ctx.cond_block) # dead
+        ctx.builder.branch(ctx.cond_block)  # dead
 
         return ctx
 
+
 # this starts a new origin
 class DefaultBlock:
-    def __init__(self, body = None, span = None):
+    def __init__(self, body=None, span=None):
         self.body = body if body is not None else []
         if span is not None:
             self.span = span
@@ -533,8 +537,13 @@ class DefaultBlock:
             self.span = Span((0, 0), (1, 1))
 
     def __repr__(self):
-        body = repr(self.body).replace('[','').replace(']','').replace(',',';')
-        return '{'+body+'}' #we can not use formatting here
+        body = (
+            repr(self.body)
+            .replace('[', '')
+            .replace(']', '')
+            .replace(',', ';'))
+
+        return '{'+body+'}'  # we can not use formatting here
 
     def codegen(self, ctx) -> Context:
 
@@ -552,11 +561,18 @@ class DefaultBlock:
 
 
 class IfElseBlock(DefaultBlock):
-    def __init__(self, cond: Node, body: list[Node | DefaultBlock], else_block : DefaultBlock, span: Span):
+    def __init__(
+        self,
+        cond: Node,
+        body: list[Node | DefaultBlock],
+        else_block: DefaultBlock,
+        span: Span
+            ) -> None:
+
         super().__init__(body)
-        self.cond = cond # a node instance
-        self.else_block = else_block # the else block
-        self.span = span # the span
+        self.cond = cond  # a node instance
+        self.else_block = else_block  # the else block
+        self.span = span  # the span
 
     def __repr__(self):
         cond = repr(self.cond)
@@ -588,7 +604,8 @@ class IfElseBlock(DefaultBlock):
 
         for stmt in self.body:
             ctx = stmt.codegen(ctx)
-            if ctx.should_stop: break
+            if ctx.should_stop:
+                break
 
         # restoring
         ctx.if_merge_block = merg
@@ -608,8 +625,9 @@ class IfElseBlock(DefaultBlock):
 
         return ctx
 
-    #end
-#end
+    # end
+# end
+
 
 class ElseBlock(DefaultBlock):
     def __init__(self, body: list[Node | DefaultBlock], span: Span):
@@ -620,7 +638,8 @@ class ElseBlock(DefaultBlock):
 
         for stmt in self.body:
             ctx = stmt.codegen(ctx)
-            if ctx.should_stop: break
+            if ctx.should_stop:
+                break
 
         # we have already branched, so return
         if ctx.should_stop:
@@ -641,6 +660,7 @@ class ElseBlock(DefaultBlock):
 
     def __repr__(self):
         return f"{super().__init__()}"
+
 
 class WhileBlock(DefaultBlock):
     def __init__(self, cond, body, else_block, span):
@@ -663,12 +683,12 @@ class WhileBlock(DefaultBlock):
         merge_block = ctx.builder.append_basic_block()
 
         # eval condition
-        ctx.builder.branch(cond_block) # this builder is dead
+        ctx.builder.branch(cond_block)  # this builder is dead
         ctx.builder = ir.IRBuilder(cond_block)
         ans = self.cond.codegen(ctx).suc_value
 
         # now branching according to result
-        ctx.builder.cbranch(ans, body_block, else_block) # dead
+        ctx.builder.cbranch(ans, body_block, else_block)  # dead
         ctx.builder = ir.IRBuilder(body_block)
 
         # some preseving before body eval
@@ -682,7 +702,8 @@ class WhileBlock(DefaultBlock):
         # eval body
         for stmt in self.body:
             ctx = stmt.codegen(ctx)
-            if ctx.should_stop: break
+            if ctx.should_stop:
+                break
 
         # because we have aleady branched
         if not ctx.should_stop:
@@ -691,7 +712,7 @@ class WhileBlock(DefaultBlock):
         # setting up
         ctx.merge_block = merge_block
         ctx.should_stop = False
-        ctx.if_merge_block = None # the child if should be over, logicall
+        ctx.if_merge_block = None  # the child if should be over, logicall
 
         ctx.builder = ir.IRBuilder(else_block)
         ctx = self.else_block.codegen(ctx)
@@ -714,8 +735,18 @@ class BaseType:
     def __repr__(self):
         return "base"
 
-    def get_type(self) -> ir.Type :
+    def __eq__(self, other):
+        return repr(self) == other
+
+    def __ne__(self, other):
+        return repr(self) != other
+
+    def get_type(self) -> ir.Type:
         return ir.Type()
+
+    def is_pointer(self):
+        return False
+
 
 class IntType(BaseType):
     def __init__(self, value: int, span: Span):
@@ -724,8 +755,12 @@ class IntType(BaseType):
     def __repr__(self):
         return "int"+str(self.value)
 
-    def get_type(self) -> ir.IntType :
+    def get_type(self) -> ir.IntType:
         return ir.IntType(self.value)
+
+    def is_pointer(self):
+        return False
+
 
 class FloatType(BaseType):
     def __init__(self, value: int, span: Span):
@@ -743,6 +778,10 @@ class FloatType(BaseType):
 
         raise CodegenError("there is nothing called float"+str(self.value))
 
+    def is_pointer(self):
+        return False
+
+
 class PointerType(BaseType):
     def __init__(self, value: BaseType, span):
         super().__init__(value, span)
@@ -750,8 +789,12 @@ class PointerType(BaseType):
     def __repr__(self):
         return f"{self.value} ptr"
 
-    def get_type(self) -> ir.PointerType :
+    def get_type(self) -> ir.PointerType:
         return self.value.get_type().as_pointer()
+
+    def is_pointer(self):
+        return True
+
 
 class ArrayType(BaseType):
     def __init__(self, value: BaseType, count: int, span):
@@ -763,5 +806,3 @@ class ArrayType(BaseType):
 
     def get_type(self):
         return ir.ArrayType(self.value.get_type(), self.count)
-
-

@@ -145,9 +145,23 @@ class Parser:
                     left, right,
                     left.span + right.span
                 )
+            elif lbp == 2:
+                if isinstance(left.value, str):
+                    left = VarAssignNode(
+                        left.value,
+                        right,
+                        left.span + right.span
+                    )
+                else:
+                    self.diagctx.emit(
+                        "we expect an identifier at the left of "
+                        "an assignment operator but we got this",
+                        "P0689",
+                        left.span
+                    )
             else:
                 self.diagctx.emit(Diagnostics(
-                    "internal error: no operand type matched the list",
+                    ": internal error: no operand type matched the list",
                     "E0489",
                     operand.pos
                 ))
@@ -351,6 +365,9 @@ class Parser:
                 ):
             return 5, 6
 
+        if op == T_EQ:
+            return 2, 1
+
         self.diagctx.emit(Diagnostics(
             f"invalid operand {op}",
             "P0568",
@@ -375,8 +392,6 @@ class Parser:
             return "theend"
 
         while self.cur_tok not in self.EOE:
-            # we should not wait for the loop to come back so every case starts
-            # with "if" every brance is sorted by most usages
             if self.cur_tok.value == "int":
 
                 result = self.base_type_helper(
@@ -388,9 +403,7 @@ class Parser:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
-
-            if self.cur_tok.value == "char":
+            elif self.cur_tok.value == "char":
 
                 result = self.base_type_helper(
                     IntType(8, self.cur_tok.pos),
@@ -401,8 +414,7 @@ class Parser:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
-            if self.cur_tok.value == "short":
+            elif self.cur_tok.value == "short":
 
                 result = self.base_type_helper(
                     IntType(16, self.cur_tok.pos),
@@ -414,7 +426,7 @@ class Parser:
                     return T_POISON
 
                 continue
-            if self.cur_tok.value == "long":
+            elif self.cur_tok.value == "long":
                 result = self.base_type_helper(
                     IntType(64, self.cur_tok.pos),
                     result is None,
@@ -424,8 +436,7 @@ class Parser:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
-            if self.cur_tok.value == "float":
+            elif self.cur_tok.value == "float":
 
                 result = self.base_type_helper(
                     FloatType(32, self.cur_tok.pos),
@@ -436,8 +447,7 @@ class Parser:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
-            if self.cur_tok.value == "double":
+            elif self.cur_tok.value == "double":
 
                 result = self.base_type_helper(
                     FloatType(64, self.cur_tok.pos),
@@ -448,8 +458,7 @@ class Parser:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
-            if self.cur_tok.value == "ptr":
+            elif self.cur_tok.value == "ptr":
 
                 if result is not None:
                     result = PointerType(
@@ -477,17 +486,16 @@ class Parser:
                     self.start_pos = statement_start
                     return "theend"
 
-                continue
             # other derived types or structure or enums
             # will be checked here
 
-            if self.cur_tok == T_LPAN3:
+            elif self.cur_tok == T_LPAN3:
                 result = self.parse_array_type(result, statement_start)
                 if result == T_POISON:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
+            # return error if there is nothing left
             else:
                 self.diagctx.emit(Diagnostics(
                     "we can not parse undeclared types or symbols here",
@@ -540,11 +548,11 @@ class Parser:
             self.next_tok()
 
         else:
-            self.diagctx.emit(
+            self.diagctx.emit(Diagnostics(
                 "we expect a non zero constant as length",
                 "P0499",
                 self.start_pos+self.cur_tok.pos
-            )
+            ))
             return T_POISON
 
         if err := self.expect(T_RPAN3, isType=True):
@@ -665,9 +673,14 @@ class Parser:
                 ))
                 return "theend"
 
+            pre_eoe = self.EOE
+            self.EOE = [T_EOS, T_EQ]
+
             var_type = self.parse_types()
             if var_type == T_POISON:
                 return T_POISON
+
+            self.EOE = pre_eoe
 
         if self.cur_tok == T_EQ:
             last_pos = self.cur_tok.pos
@@ -712,34 +725,6 @@ class Parser:
                 0,
                 Span((0, 0), (1, 1))
             )
-        )
-
-    def parse_assign(self, iden) -> VarAssignNode | str:
-
-        if self.next_tok():
-            self.diagctx.emit(Diagnostics(
-                "the parser is excepting more tokens to build a tree",
-                "P0337",
-                iden.pos
-            ))
-            return "theend"
-
-        expression = self.expr()
-        if expression is None:
-            return T_POISON
-        if expression == 'theend':
-            return "theend"
-
-        if err := self.expect(T_EOS):
-            self.diagctx.emit(err)
-            return T_POISON
-
-        _ = self.next_tok()  # consume EOS
-
-        return VarAssignNode(
-            iden,
-            expression,
-            self.start_pos + self.cur_tok.pos
         )
 
     def parse_if(self) -> IfElseBlock | str:
@@ -1088,32 +1073,32 @@ class Parser:
             return self.parse_while()
 
         if self.cur_tok.value == "continue":
-            return self.expect_eos(ContinueNode())
+            return self.expect_eos(ContinueNode(self.cur_tok.span))
 
         if self.cur_tok.value == "break":
-            return self.expect_eos(BreakNode())
+            return self.expect_eos(BreakNode(self.cur_tok.span))
 
-        # calling or assign entry point
+        # calling entry
         if self.cur_tok == T_IDEN:
 
             iden_name = self.cur_tok
+            next_tok = (
+                self.tokens[self.cur_pos+1]
+                if len(self.tokens) > self.cur_pos+1
+                else None)
 
-            if self.next_tok():
+            if next_tok is None:
                 self.diagctx.emit(Diagnostics(
-                    "we expect a equal sign '=' or a "
-                    "prenthisis after an identifier "
-                    "at the start of a instruction",
+                    "we expect a semicolon at the end"
+                    "of an expression",
                     "P0537",
                     iden_name.pos
                 ))
                 return "theend"
 
-            # means this is an assign node
-            if self.cur_tok == T_EQ:
-                return self.parse_assign(iden_name.value)
-
-            # means this is a calling node
-            if self.cur_tok == T_LPAN1:
+            # we are advancing only when there is a '(' after a iden
+            if next_tok == T_LPAN1:
+                _ = self.next_tok()
                 res = self.parse_call(iden_name.value)
 
                 if err := self.expect(T_EOS, isType=True):
@@ -1121,7 +1106,6 @@ class Parser:
                     return T_POISON
 
                 _ = self.next_tok()
-
                 return res
 
         # return unknown things as expression
