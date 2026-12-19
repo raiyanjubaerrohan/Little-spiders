@@ -130,6 +130,9 @@ class Symanticizer:
 
         node = self.cur_node
 
+        # first of all we should assign it's sp type
+        node.sp_type = node.value.sp_type
+
         self.cur_node = node.expr
         expr = self.simanticize()
         if expr == T_POISON:
@@ -144,7 +147,10 @@ class Symanticizer:
         # because I have one in
         # node.value.sp_type
 
-        return VarAssignNode(node.value, comp_res, node.span)
+        varAss = VarAssignNode(node.value, comp_res, node.span)
+        varAss.sp_type = comp_res.sp_type
+
+        return varAss
 
     def simanticize_opNode(self) -> BinOpNode | BitOpNode | str:
 
@@ -198,45 +204,21 @@ class Symanticizer:
         res_lhs = self.simanticize()
         if res_lhs == T_POISON:
             return T_POISON
-        if self.exp_type == "int8 ptr":
-            self.diagctx.emit(Diagnostics(
-                "we can not do any operation with strings, but you have "
-                "somehow put a operation after it.",
-                "S0389",
-                tree.span,
-                smsg="remove this string with another data type"
-            ))
-            return T_POISON
 
         # rhs
         self.cur_node = tree.rhs
         res_rhs = self.simanticize()
         if res_rhs == T_POISON:
             return T_POISON
-        if self.exp_type == "int8 ptr":
-            self.diagctx.emit(Diagnostics(
-                "we can not do any operation with strings, but you have "
-                "somehow put a operation after it.",
-                "S0389",
-                tree.span,
-                smsg="remove this string with another data type"
-            ))
-            return T_POISON
 
-        ty_lhs, ty_rhs = self.align_type(
-            res_lhs,
-            res_rhs
-        )
-        # this will set self.exp_type automatically
+        ty_lhs, ty_rhs = self.align_type(res_lhs, res_rhs)
 
         cmpNode = CompareNode(tree.value, ty_lhs, ty_rhs, tree.span)
 
-        cmpNode.sp_type = "int1"
-        cmpNode.mean_type = self.exp_type
+        cmpNode.sp_type = IntType(1, tree.span)
+        cmpNode.mean_type = ty_lhs.sp_type
 
-        self.exp_type = "int1"
-
-        return cmpNode, None
+        return cmpNode
 
     def simanticize(self) -> Node | str:
 
@@ -322,6 +304,8 @@ class Symanticizer:
                 return IntType(32, self.cur_node.span)
             case "char":
                 return IntType(8, self.cur_node.span)
+            case "bool":
+                return IntType(1, self.cur_node.span)
             case "float":
                 return FloatType(32, self.cur_node.span)
             case "string":
@@ -338,53 +322,49 @@ class Symanticizer:
         ))
         return T_POISON
 
-    def simanticize_callNode(self) -> CallNode | str:
+    def simanticize_call_nvar_args(self) -> CallNode | str:
         node = self.cur_node
 
-        # for the params
-        if not node.sp_type["var_arg"]:
-            g_params = len(node.params)
-            e_params = len(node.sp_type["params_type"])
+        actual_params = len(node.params)
+        expected_params = len(node.sp_type["params_type"])
 
-            if g_params != e_params:
-                self.diagctx.emit(Diagnostics(
-                    f"the function {node.name} takes {e_params} arg(s)"
-                    f"but you have passed {g_params} arg(s)",
-                    "S0579",
-                    node.span
-                ))
-                return T_POISON
-            # else
-
-            typed_params = []
-            for n in range(g_params):  # or e_params
-                # self.exp_type = node.sp_type["params_type"][n]
-                self.cur_node = node.params[n]
-
-                res = self.simanticize()
-                if res == T_POISON:
-                    return T_POISON
-
-                self.cur_node = res
-                comp_res = self.make_compatible()
-
-                typed_params.append(comp_res)
-
-            callNode = CallNode(node.value, typed_params, node.span)
-            callNode.sp_type = node.sp_type["ret_type"]
-
-            self.exp_type = callNode.sp_type
-
-            return callNode
-
-        # else
-        g_params = len(node.params)
-        e_params = len(node.sp_type["params_type"])
-
-        if g_params < e_params:  # the opposite case
+        if actual_params != expected_params:
             self.diagctx.emit(Diagnostics(
-                f"the function {node.name} takes {e_params} arg(s)"
-                f"but you have passed {g_params} arg(s)",
+                f"the function {node.name} takes {expected_params} arg(s)"
+                f"but you have passed {actual_params} arg(s)",
+                "S0579",
+                node.span
+            ))
+            return T_POISON
+
+        # else actual_params == expected_params
+        typed_params = []
+        for n in range(actual_params):  # or e_params
+
+            self.cur_node = node.params[n]
+            res = self.simanticize()
+            if res == T_POISON:
+                return T_POISON
+
+            self.cur_node = node.params[n]
+            comp_res = self.make_compatible(res)
+
+            typed_params.append(comp_res)
+
+        callNode = CallNode(node.value, typed_params, node.span)
+        callNode.sp_type = node.sp_type["ret_type"]
+
+        return callNode
+
+    def simanticize_call_var_args(self):
+        node = self.cur_node
+        actual_params = len(node.params)
+        expected_params = len(node.sp_type["params_type"])
+
+        if actual_params < expected_params:  # the opposite case
+            self.diagctx.emit(Diagnostics(
+                f"the function {node.name} takes {expected_params} arg(s)"
+                f"but you have passed {actual_params} arg(s)",
                 "S0579",
                 node.span
             ))
@@ -393,51 +373,45 @@ class Symanticizer:
         typed_params = []
         n = 0
 
-        while n < e_params:
+        while n < expected_params:
             self.cur_node = node.params[n]
-            self.exp_type = node.sp_type["params_type"][n]
-
             # simanticize
             res = self.simanticize()
             if res == T_POISON:
                 return T_POISON
 
             # make compatible
-            self.cur_node = res
-            comp_res = self.make_compatible(
-                node.sp_type["params_type"][n],
-                res.sp_type
-            )
+            self.cur_node = node.params[n]
+            comp_res = self.make_compatible(res)
 
             typed_params.append(comp_res)
-
             n += 1
 
-        while n < g_params:
+        while n < actual_params:
             self.cur_node = node.params[n]
-            self.exp_type = ""
 
             # simanticize
             res = self.simanticize()
             if res == T_POISON:
                 return T_POISON
-
-            # get sp type
-            self.exp_type = res.sp_type
-            sp_type = self.get_currect_type()
-
-            res.sp_type = sp_type
-
+            # we don't need the current type
+            # because we have it
             typed_params.append(res)
-
             n += 1
 
         callNode = CallNode(node.value, typed_params, node.span)
         callNode.sp_type = node.sp_type["ret_type"]
 
-        self.exp_type = callNode.sp_type
-
         return callNode
+
+    def simanticize_callNode(self) -> CallNode | str:
+        # for the params
+        # if there is no virtual args
+        if not self.cur_node.sp_type["var_arg"]:
+            return self.simanticize_call_nvar_args()
+
+        # else
+        return self.simanticize_call_var_args()
 
     def simanticize_if_elseBlock(self) -> IfElseBlock | str:
 
@@ -668,12 +642,14 @@ class Symanticizer:
 
         # we assume that target is the expr node
         # and self.cur_node is the previous node
+        typer = self.cur_node.sp_type
 
-        if self.cur_node.sp_type in Container(0, "", "base", None):
+
+        if typer in Container(0, "", "base", None, target.sp_type):
             return target
 
         # else
-        if self.cur_node.sp_type.is_pointer():
+        if typer.is_pointer():
             self.diagctx.emit(Diagnostics(
                 "sorry but you have to explicitly cast to pointer type",
                 "S0549",
@@ -683,7 +659,6 @@ class Symanticizer:
             return T_POISON
 
         # else
-
         tmp = self.cur_node.sp_type
         self.cur_node = target
 

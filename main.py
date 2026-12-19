@@ -5,9 +5,10 @@ from parserize import Parser
 from symantics import Symanticizer
 from utils import Context, CodegenError
 from resolvistics import Resolver
-from diagnostical import DiagContext
+from diagnostical import DiagContext, Span
 from llvmlite import ir
 from utils import T_POISON
+from nodes import IntType, PointerType
 
 # parsing the arguments
 argParser = argparse.ArgumentParser(prog="spiders")
@@ -79,8 +80,10 @@ diagctx = DiagContext(content)
 ctx.add_func_entry(
     name="print",
     ptr=printFunc,
-    ret_type="int",
-    params_type=["string"],
+    ret_type=IntType(32, Span()),
+    params_type=[
+        PointerType(IntType(8, Span()), Span()),
+    ],
     var_arg=True
 )
 
@@ -109,17 +112,17 @@ while running:
     # parse
     raw_ast = parser.parse()
     if raw_ast == "theend": break
-    print(raw_ast)
+    print(raw_ast, '\n\n')
 
     # resolve
     resolver.load(raw_ast, ctx)
     sym_ast = resolver.resolve()
-    print(sym_ast)
+    print(sym_ast, '\n\n')
 
     # simanticize
     simanticizer.load(sym_ast)
     complete_ast = simanticizer.simanticize()
-    print(complete_ast)
+    print(complete_ast, '\n\n')
 
     if diagctx.has_error() or complete_ast == T_POISON:
         break

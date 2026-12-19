@@ -4,8 +4,8 @@ from utils import isGreaterThanOrEqualsToStart, isSmallerThanEnd
 class Span:
     def __init__(
         self,
-        start: tuple[int, int],
-        end: tuple[int, int]
+        start: tuple[int, int] = (0, 0),
+        end: tuple[int, int] = (0, 1)
     ):
         self.start = start
         self.end = end

@@ -15,6 +15,7 @@ from utils import (
     Context,
     CodegenError,
     Symbol,
+    Container,
 )
 
 from llvmlite import ir
@@ -112,7 +113,7 @@ class BitNode(Node):
         return f"{self.value}"
 
     def codegen(self, ctx) -> Context:
-        ctx.suc_value = ir.Constant(self.sp_type, self.value)
+        ctx.suc_value = ir.Constant(self.sp_type.get_type(), self.value)
 
         return ctx
 
@@ -207,14 +208,14 @@ class BinOpNode(Node):
         return ctx
 
 
-# this ia same as BinOpNode
+# this is same as BinOpNode
 class CompareNode(Node):
     def __init__(self, value: Token, lhs: Node, rhs: Node, span: Span):
         super().__init__(value, span)
         self.lhs = lhs
         self.rhs = rhs
         self.sp_type = ""
-        self.mean_type = ""  # this will hold the actual difference
+        self.mean_type = ""
 
     def __repr__(self):
         return f"({self.lhs} {self.value} {self.rhs})"
@@ -223,7 +224,7 @@ class CompareNode(Node):
         ls = self.lhs.codegen(ctx).suc_value
         rs = self.rhs.codegen(ctx).suc_value
 
-        if self.mean_type not in ("double", "float"):
+        if self.mean_type not in Container("float64", "float32"):
 
             if self.value == T_EQS:
                 ctx.suc_value = ctx.builder.icmp_signed('==', ls, rs)
@@ -460,7 +461,7 @@ class CallNode(Node):
         # value: the name, later the ptr
         super().__init__(value, span)
         self.params = params  # the paramiters
-        self.sp_type = ""  # the return type, str
+        self.sp_type = ""  # the return type
 
     def __repr__(self):
         return f"Call:{self.value}({self.params})->{self.sp_type}"
