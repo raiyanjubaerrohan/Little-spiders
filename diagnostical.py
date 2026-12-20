@@ -93,7 +93,6 @@ class DiagContext:
 
         for s in self.seen:
             end_len = len(str(s.span.end[0]+1))
-
             print(f"compile time {s.level}[{s.rule}]: {s.msg}")
             print(' '*end_len + '|')
             render_text(self.src, s, end_len)
@@ -109,12 +108,13 @@ class DiagContext:
 
 
 def render_text(src, diag, end_len):
+
     for row in range(diag.span.start[0], diag.span.end[0]+1):
-        # the snippet
+        # the snippet of source code
         if end_len > len(str(row)):
             print(' '*(end_len - len(str(row))) + str(row+1) + '|' + src[row])
         else:
-            print(str(row+1) + '|' + src[row])
+            print(str(row) + '|' + src[row])
 
         # the indicator
         print(' '*(end_len) + '|', end='')
@@ -132,7 +132,7 @@ def render_text(src, diag, end_len):
             else:
                 print('—', end='')
 
-        if diag.smsg and row == diag.span.end[0] - 1:  # only at the last line
+        if diag.smsg and row == diag.span.end[0]:  # only at the last line
             print(" ", diag.smsg, end='')
 
         print()

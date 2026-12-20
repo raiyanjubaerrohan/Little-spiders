@@ -877,6 +877,10 @@ class Parser:
             self.start_pos + block.span
         )
 
+        # if it is not the end
+        if self.cur_tok == T_EOF:
+            return wb
+
         # brance checking
         if self.cur_tok.value == "elif":
             res = self.parse_if()

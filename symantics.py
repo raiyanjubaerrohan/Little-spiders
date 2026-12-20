@@ -301,13 +301,17 @@ class Symanticizer:
 
         match self.cur_node.sp_type:
             case "int":
-                return IntType(32, self.cur_node.span)
+                if self.cur_node.value <= 2**32:
+                    return IntType(32, self.cur_node.span)
+                return IntType(64, self.cur_node.span)
             case "char":
                 return IntType(8, self.cur_node.span)
             case "bool":
                 return IntType(1, self.cur_node.span)
             case "float":
-                return FloatType(32, self.cur_node.span)
+                if self.cur_node.value <= 65536.0000152:
+                    return FloatType(32, self.cur_node.span)
+                return FloatType(64, self.cur_node.span)
             case "string":
                 return PointerType(
                     IntType(8, self.cur_node.span),
@@ -423,8 +427,6 @@ class Symanticizer:
         if res_cond == T_POISON:
             return T_POISON
 
-        res_cond.sp_type = IntType(1)
-
         # the body
         stmts = []
 
@@ -438,7 +440,24 @@ class Symanticizer:
 
         # the else block
         self.cur_node = if_block.else_block
-        res_else_block = self.simanticize()
+        if isinstance(self.cur_node, IfElseBlock):
+            res_else_block = self.simanticize_if_elseBlock()
+
+        elif isinstance(self.cur_node, ElseBlock):
+            res_else_block = self.simanticize_elseBlock()
+
+        elif isinstance(self.cur_node, DefaultBlock):
+            return IfElseBlock(res_cond, stmts, self.cur_node, if_block.span)
+
+        else:
+            self.diagctx.emit(Diagnostics(
+                f": internal error : somehow we got the type {type(self.cur_node)}"
+                " where we are expecting IfElseBlock or ElseBlock",
+                "E0305",
+                if_block.span,
+                _help="report the error"
+            ))
+
         if res_else_block == T_POISON:
             return T_POISON
 
@@ -454,8 +473,6 @@ class Symanticizer:
         if res_cond == T_POISON:
             return T_POISON
 
-        res_cond.sp_type = IntType(1)
-
         # the body
         stmts = []
         for stmt in while_block.body:
@@ -465,7 +482,24 @@ class Symanticizer:
 
         # the else block
         self.cur_node = while_block.else_block
-        res_else_block = self.simanticize()
+        if isinstance(self.cur_node, IfElseBlock):
+            res_else_block = self.simanticize_if_elseBlock()
+
+        elif isinstance(self.cur_node, ElseBlock):
+            res_else_block = self.simanticize_elseBlock()
+
+        elif isinstance(self.cur_node, DefaultBlock):
+            return WhileBlock(res_cond, stmts, self.cur_node, while_block.span)
+
+        else:
+            self.diagctx.emit(Diagnostics(
+                f": internal error : somehow we got the type {type(self.cur_node)}"
+                " where we are expecting IfElseBlock or ElseBlock",
+                "E0305",
+                while_block.span,
+                _help="report the error"
+            ))
+
         if res_else_block == T_POISON:
             return T_POISON
 

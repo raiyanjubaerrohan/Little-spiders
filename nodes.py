@@ -161,7 +161,7 @@ class BinOpNode(Node):
         ls = self.lhs.codegen(ctx).suc_value
         rs = self.rhs.codegen(ctx).suc_value
 
-        if isinstance(self.sp_type, ir.IntType):
+        if isinstance(self.sp_type, IntType):
 
             if self.value == T_ADD:
                 ctx.suc_value = ctx.builder.add(ls, rs)
@@ -660,7 +660,7 @@ class ElseBlock(DefaultBlock):
         return ctx
 
     def __repr__(self):
-        return f"{super().__init__()}"
+        return f"{super().__repr__()}"
 
 
 class WhileBlock(DefaultBlock):

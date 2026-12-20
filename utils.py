@@ -58,20 +58,28 @@ keywords = (
 
 
 def isSmallerThanEnd(cur, end):
-    # if line is greater then then false
+    # if the line number is greater then everything is greater
     if cur[0] > end[0]:
         return False
-    # if line is equal or smaller
+
+    # if the line number is smaller then everything is smaller
+    if cur[0] < end[0]:
+        return True
+
+    # they are equal
     return cur[1] < end[1]
 
 
 def isGreaterThanOrEqualsToStart(cur, start):
-    # if line is smaller than then false
+    # if line number is smaller then everything is smaller
     if cur[0] < start[0]:
         return False
-    # if line is greater or equals
-    return cur[1] >= start[1]
 
+    # if line number is greater then everything is greater
+    if cur[0] > start[0]:
+        return True
+
+    return cur[1] >= start[1]
 
 def get_generator():
     n = 0
