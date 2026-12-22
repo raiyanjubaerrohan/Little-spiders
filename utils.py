@@ -100,14 +100,12 @@ def name_generator():
 class Context:
     def __init__(self, builder, module):
         self.builder = builder
-        self.merge_block = None
-        self.if_merge_block = None
         self.function_ptr = {}
+        self.merge_block = None
+        self.loop_merge_block = None
+        self.cond_block = None
         self.module = module
         self.suc_value = None
-
-        # only for loops
-        self.cond_block = None
         self.should_stop = False
 
         # will be added later on

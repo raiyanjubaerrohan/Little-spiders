@@ -355,7 +355,7 @@ class CastIntLow(_Cast):
 class CastIntHigh(_Cast):
 
     def codegen(self, ctx) -> Context:
-        ctx.suc_value = ctx.builder.sext(
+        ctx.suc_value = ctx.builder.zext(
             self.value.codegen(ctx).suc_value,
             self.sp_type.get_type()
         )
@@ -494,11 +494,8 @@ class BreakNode(Node):
 
     def codegen(self, ctx):
 
-        if not ctx.cond_block:
-            raise CodegenError("break statement without any loop!")
-
         ctx.should_stop = True
-        ctx.builder.branch(ctx.merge_block)  # dead
+        ctx.builder.branch(ctx.loop_merge_block)  # dead
 
         return ctx
 
@@ -518,9 +515,6 @@ class ContinueNode(Node):
         return "continue" != other
 
     def codegen(self, ctx):
-
-        if not ctx.cond_block:
-            raise CodegenError("continue statement without any loop!")
 
         ctx.should_stop = True
         ctx.builder.branch(ctx.cond_block)  # dead
@@ -548,11 +542,7 @@ class DefaultBlock:
 
     def codegen(self, ctx) -> Context:
 
-        # first priority
-        if ctx.if_merge_block:
-            ctx.builder.branch(ctx.if_merge_block)
-
-        elif ctx.merge_block:
+        if ctx.merge_block is not None:
             ctx.builder.branch(ctx.merge_block)
 
         else:
@@ -587,12 +577,15 @@ class IfElseBlock(DefaultBlock):
         # adding nessesary blocks
         then_block = ctx.builder.append_basic_block()
         else_block = ctx.builder.append_basic_block()
-        if not ctx.if_merge_block:
-            ctx.if_merge_block = ctx.builder.append_basic_block()
+
+        if ctx.merge_block is None:
+            ctx.merge_block = ctx.builder.append_basic_block()
+            is_first = True
+        else:
+            is_first = False
 
         # evaluate condition
         ans = self.cond.codegen(ctx).suc_value
-
         ctx.builder.cbranch(ans, then_block, else_block)
 
         # replacing builder
@@ -600,8 +593,12 @@ class IfElseBlock(DefaultBlock):
         ctx.builder = ir.IRBuilder(then_block)
 
         # reserving
-        merg = ctx.if_merge_block
-        ctx.if_merge_block = None
+        merg = ctx.merge_block
+        shd_stop = ctx.should_stop
+
+        # deactivating
+        ctx.merge_block = None
+        ctx.should_stop = False
 
         for stmt in self.body:
             ctx = stmt.codegen(ctx)
@@ -609,20 +606,24 @@ class IfElseBlock(DefaultBlock):
                 break
 
         # restoring
-        ctx.if_merge_block = merg
+        ctx.merge_block = merg
 
         # jumping to the merge block if there is not break or continue
         if not ctx.should_stop:
-            ctx.builder.branch(ctx.if_merge_block)
+            ctx.builder.branch(ctx.merge_block)
 
-        ctx.should_stop = False
+        ctx.should_stop = shd_stop
 
         # replace the builder for else
         ctx.builder = ir.IRBuilder(else_block)
         ctx = self.else_block.codegen(ctx)
 
         # replace the builder for merge block
-        ctx.builder = ir.IRBuilder(ctx.if_merge_block)
+        ctx.builder = ir.IRBuilder(ctx.merge_block)
+
+        # if we are the first then erase the merge block
+        if is_first:
+            ctx.merge_block = None
 
         return ctx
 
@@ -637,6 +638,9 @@ class ElseBlock(DefaultBlock):
 
     def codegen(self, ctx) -> Context:
 
+        # preserve
+        shd_stop = ctx.should_stop
+
         for stmt in self.body:
             ctx = stmt.codegen(ctx)
             if ctx.should_stop:
@@ -648,14 +652,14 @@ class ElseBlock(DefaultBlock):
             return ctx
 
         # we haven't branched yet
-        if ctx.if_merge_block:
-            ctx.builder.branch(ctx.if_merge_block)
-
-        elif ctx.merge_block:
+        if ctx.merge_block is not None:
             ctx.builder.branch(ctx.merge_block)
 
         else:
             raise CodegenError("we do not have any merge block to jump")
+
+        # restoring
+        ctx.should_stop = shd_stop
 
         return ctx
 
@@ -681,7 +685,10 @@ class WhileBlock(DefaultBlock):
         cond_block = ctx.builder.append_basic_block()
         body_block = ctx.builder.append_basic_block()
         else_block = ctx.builder.append_basic_block()
-        merge_block = ctx.builder.append_basic_block()
+
+        # publicly available
+        loop_merge_block = ctx.loop_merge_block
+        ctx.loop_merge_block = ctx.builder.append_basic_block()
 
         # eval condition
         ctx.builder.branch(cond_block)  # this builder is dead
@@ -693,12 +700,14 @@ class WhileBlock(DefaultBlock):
         ctx.builder = ir.IRBuilder(body_block)
 
         # some preseving before body eval
-        pre_cond_block = ctx.cond_block
-        pre_merge_block = ctx.merge_block
+        cond = ctx.cond_block
+        shd_stop = ctx.should_stop
 
         # loading this loop's config
         ctx.cond_block = cond_block
-        ctx.merge_block = merge_block
+
+        # deactivating
+        ctx.should_stop = False
 
         # eval body
         for stmt in self.body:
@@ -706,23 +715,29 @@ class WhileBlock(DefaultBlock):
             if ctx.should_stop:
                 break
 
-        # because we have aleady branched
+        # restoring
+        ctx.cond_block = cond
+
+        # because we haven't aleady branched yet
         if not ctx.should_stop:
             ctx.builder.branch(cond_block)
 
         # setting up
-        ctx.merge_block = merge_block
-        ctx.should_stop = False
-        ctx.if_merge_block = None  # the child if should be over, logicall
+        ctx.should_stop = shd_stop
 
+        # some stuffs
+        ctx.merge_block = ctx.loop_merge_block
+        ctx.loop_merge_block = loop_merge_block
+
+        # else_block
         ctx.builder = ir.IRBuilder(else_block)
         ctx = self.else_block.codegen(ctx)
 
+        # creating a builder for the next
         ctx.builder = ir.IRBuilder(ctx.merge_block)
 
-        # restoring the previous stuffs
-        ctx.cond_block = pre_cond_block
-        ctx.merge_block = pre_merge_block
+        # final
+        ctx.merge_block = None
 
         return ctx
 

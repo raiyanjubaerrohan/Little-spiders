@@ -31,6 +31,7 @@ class Resolver:
         self.variables_ptr: list[dict] = [{}]
         self.ctx = None
         self.diagctx = diagctx
+        self.in_loop = False
 
     def load(self, ast, ctx):
         self.cur_node = ast
@@ -42,7 +43,19 @@ class Resolver:
         if tree == T_POISON:
             return T_POISON
 
-        if isinstance(tree, (BreakNode, ContinueNode, StringNode, ConstantNode, BitNode)):
+        if isinstance(tree, (BreakNode, ContinueNode)):
+            if not self.in_loop:
+                self.diagctx.emit(Diagnostics(
+                    f"{tree} statement out of a loop",
+                    "R0506",
+                    tree.span,
+                    _help="remove it or put it in a loop"
+                ))
+                return T_POISON
+
+            return tree
+
+        if isinstance(tree, (StringNode, ConstantNode, BitNode)):
             return tree
 
         if isinstance(tree, (NegNode, NotNode)):
@@ -51,7 +64,7 @@ class Resolver:
             if res == T_POISON:
                 return T_POISON
 
-            return type(tree)(res, tree.span) # a python hack
+            return type(tree)(res, tree.span)  # a python hack
 
         if isinstance(tree, CallNode):
             return self.resolve_call_node()
@@ -154,6 +167,10 @@ class Resolver:
         self.scope += 1
         self.variables_ptr.append({})
 
+        # config
+        pre_inlp = self.in_loop
+        self.in_loop = True
+
         # body
         nodes = []
         for self.cur_node in tree.body:
@@ -162,6 +179,9 @@ class Resolver:
         # decrease the scope
         self.scope -= 1
         self.variables_ptr.pop()
+
+        # release
+        self.in_loop = pre_inlp
 
         # else block
         self.cur_node = tree.else_block

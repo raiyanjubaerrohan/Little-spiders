@@ -392,6 +392,7 @@ class Parser:
             return "theend"
 
         while self.cur_tok not in self.EOE:
+
             if self.cur_tok.value == "int":
 
                 result = self.base_type_helper(
@@ -425,7 +426,17 @@ class Parser:
                     self.start_pos = statement_start
                     return T_POISON
 
-                continue
+            elif self.cur_tok.value == "bool":
+
+                result = self.base_type_helper(
+                    IntType(1, self.cur_tok.pos),
+                    result is None,
+                    statement_start
+                )
+                if result == T_POISON:
+                    self.start_pos = statement_start
+                    return T_POISON
+
             elif self.cur_tok.value == "long":
                 result = self.base_type_helper(
                     IntType(64, self.cur_tok.pos),
@@ -506,7 +517,18 @@ class Parser:
                 self.start_pos = statement_start
                 return T_POISON
 
-        return result if result is not None else T_POISON
+        if result is None:
+            self.diagctx.emit(Diagnostics(
+                "we have to types to parse, you may forget " +
+                "to mention the type",
+                "P0509",
+                statement_start,
+                smsg="here",
+                _help="add some types after colon"
+            ))
+            return T_POISON
+
+        return result
 
     def parse_array_type(self, result, statement_start):
 
@@ -723,7 +745,7 @@ class Parser:
             var_type if var_type else None,
             var_expr if var_expr else ConstantNode(
                 0,
-                Span((0, 0), (1, 1))
+                self.start_pos + last_pos
             )
         )
 
@@ -749,11 +771,7 @@ class Parser:
             return cond_expr
 
         # adjusting the cond_expr
-        if isinstance(cond_expr, (
-            BinOpNode,
-            BitOpNode,
-            ConstantNode,
-                VarFetchNode)):
+        if isinstance(cond_expr, (BinOpNode, ConstantNode, VarFetchNode)):
 
             cond_expr = CompareNode(
                 T_GT,
@@ -1077,10 +1095,10 @@ class Parser:
             return self.parse_while()
 
         if self.cur_tok.value == "continue":
-            return self.expect_eos(ContinueNode(self.cur_tok.span))
+            return self.expect_eos(ContinueNode(self.cur_tok.pos))
 
         if self.cur_tok.value == "break":
-            return self.expect_eos(BreakNode(self.cur_tok.span))
+            return self.expect_eos(BreakNode(self.cur_tok.pos))
 
         # calling entry
         if self.cur_tok == T_IDEN:

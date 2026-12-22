@@ -499,6 +499,7 @@ class Symanticizer:
                 while_block.span,
                 _help="report the error"
             ))
+            return T_POISON
 
         if res_else_block == T_POISON:
             return T_POISON
