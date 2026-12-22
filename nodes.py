@@ -91,9 +91,9 @@ class NotNode(Node):
 
 
 class ConstantNode(Node):
-    def __init__(self, value: int | float, span: Span,  _type=None):
+    def __init__(self, value: int | float, span: Span,  _type="int"):
         super().__init__(value, span)  # value : the constant number
-        self.sp_type = _type  # the IR type, a type instance
+        self.sp_type = _type  # the IR type, a base type instance
 
     def __repr__(self):
         return f"Const({self.value}=>{self.sp_type})"
@@ -107,7 +107,7 @@ class ConstantNode(Node):
 class BitNode(Node):
     def __init__(self, value: bool, span: Span):
         super().__init__(value, span)
-        self.sp_type = "bool"
+        self.sp_type: str | BaseType = "bool"
 
     def __repr__(self):
         return f"{self.value}"
@@ -355,10 +355,17 @@ class CastIntLow(_Cast):
 class CastIntHigh(_Cast):
 
     def codegen(self, ctx) -> Context:
-        ctx.suc_value = ctx.builder.zext(
-            self.value.codegen(ctx).suc_value,
-            self.sp_type.get_type()
-        )
+        if self.sp_type == "int1":
+            ctx.suc_value = ctx.builder.zext(
+                self.value.codegen(ctx).suc_value,
+                self.sp_type.get_type()
+            )
+
+        else:
+            ctx.suc_value = ctx.builder.sext(
+                self.value.codegen(ctx).suc_value,
+                self.sp_type.get_type()
+            )
 
         return ctx
 

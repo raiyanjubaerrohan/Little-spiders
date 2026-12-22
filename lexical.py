@@ -316,7 +316,7 @@ class Lexer:
             eqs += self.cur
             self.next_chr()
 
-        pos = Span(start_pos, (self.ln, self.span_cur+1))
+        pos = Span(start_pos, (self.ln, self.span_cur))
 
         if eqs == '=':
             return Token(T_EQ, pos)
@@ -426,6 +426,7 @@ class Lexer:
 
         result = None
         # if we immidieatly encoundter the closing quote
+
         if self.cur == '\'':
             self.next_chr()  # consume the ending '
 
@@ -475,20 +476,25 @@ class Lexer:
     def makeEscapeSequence(self) -> str | None:
 
         start_pos = (self.ln, self.span_cur)
+        result = None
 
         if self.cur == '\\':
             self.next_chr()
 
             if self.cur == 'n':
-                return '\n'
-            if self.cur == 't':
-                return '\t'
-            if self.cur == '"':
-                return '\"'
-            if self.cur == "'":
-                return '\''
-            if self.cur == '\\':
-                return '\\'
+                result = '\n'
+
+            elif self.cur == 't':
+                result = '\t'
+
+            elif self.cur == '"':
+                result = '\"'
+
+            elif self.cur == "'":
+                result = '\''
+
+            elif self.cur == '\\':
+                result = '\\'
 
             self.diagctx.emit(Diagnostics(
                 f"invalid escape sequence '\\{self.cur}' is used",
@@ -498,7 +504,7 @@ class Lexer:
             ))
             return "error"
 
-        return None
+        return result
 
     def makeIdentifier(self):
         iden = ''

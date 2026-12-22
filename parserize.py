@@ -28,6 +28,7 @@ from nodes import (
 from utils import (
     T_EOS,
     T_IDEN,
+    T_KEY,
     T_EQ,
     T_EQS,
     T_NEQ,
@@ -146,19 +147,19 @@ class Parser:
                     left.span + right.span
                 )
             elif lbp == 2:
-                if isinstance(left.value, str):
+                if isinstance(left, VarFetchNode):
                     left = VarAssignNode(
                         left.value,
                         right,
                         left.span + right.span
                     )
                 else:
-                    self.diagctx.emit(
-                        "we expect an identifier at the left of "
+                    self.diagctx.emit(Diagnostics(
+                        "we expect an identifier at the left of " +
                         "an assignment operator but we got this",
                         "P0689",
                         left.span
-                    )
+                    ))
             else:
                 self.diagctx.emit(Diagnostics(
                     ": internal error: no operand type matched the list",
@@ -194,7 +195,7 @@ class Parser:
                     ))
                     return "theend"
 
-            elif self.cur_tok.value == "not":
+            elif self.cur_tok.value == "not" and self.cur_tok == T_KEY:
 
                 layers.append((NotNode, self.start_pos))
 
@@ -355,7 +356,7 @@ class Parser:
         if op.type in (T_MUL, T_DIV, T_MOD):
             return 9, 10
 
-        if op.value in ("and", "or"):
+        if op.value in ("and", "or") and op == T_KEY:
             return 3, 4
 
         if op.type in (
@@ -772,11 +773,10 @@ class Parser:
 
         # adjusting the cond_expr
         if isinstance(cond_expr, (BinOpNode, ConstantNode, VarFetchNode)):
-
             cond_expr = CompareNode(
-                T_GT,
+                T_EQS,
                 cond_expr,
-                ConstantNode(0, Span((0, 0), (1, 1)), "int"),
+                ConstantNode(0, cond_expr.span),
                 cond_expr.span
             )
 
@@ -871,7 +871,7 @@ class Parser:
             cond_expr = CompareNode(
                 T_GT,
                 cond_expr,
-                ConstantNode(0, Span((0, 0), (1, 1)), "int"),
+                ConstantNode(0, cond_expr.span),
                 cond_expr.span
             )
 

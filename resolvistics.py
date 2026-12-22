@@ -261,3 +261,6 @@ class Resolver:
                 tree.sp_type,
                 temp_expr
             )
+
+        else:
+            return T_POISON

@@ -107,8 +107,7 @@ if parser.load(tokens):
     sys.exit(0)
 
 # the loop (temporary)
-running = True
-while running:
+while True:
     # parse
     raw_ast = parser.parse()
     if raw_ast == "theend": break

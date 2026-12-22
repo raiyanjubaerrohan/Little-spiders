@@ -228,16 +228,16 @@ class Symanticizer:
         if isinstance(self.cur_node, VarDeclareNode):
             return self.simanticize_varDecNode()
 
-        elif isinstance(self.cur_node, VarAssignNode):
+        if isinstance(self.cur_node, VarAssignNode):
             return self.simanticize_varAssNode()
 
-        elif isinstance(self.cur_node, (BinOpNode, BitOpNode)):
+        if isinstance(self.cur_node, (BinOpNode, BitOpNode)):
             return self.simanticize_opNode()
 
-        elif isinstance(self.cur_node, CompareNode):
+        if isinstance(self.cur_node, CompareNode):
             return self.simanticize_compareNode()
 
-        elif isinstance(self.cur_node, (ConstantNode, BitNode, StringNode)):
+        if isinstance(self.cur_node, (ConstantNode, BitNode, StringNode)):
             res_type = self.get_currect_type()
             if res_type == T_POISON:
                 return T_POISON
@@ -245,7 +245,7 @@ class Symanticizer:
             self.cur_node.sp_type = res_type
             return self.cur_node
 
-        elif isinstance(self.cur_node, VarFetchNode):
+        if isinstance(self.cur_node, VarFetchNode):
             self.cur_node.sp_type = self.cur_node.value.sp_type
 
             # we are assinging the previously calculted
@@ -254,7 +254,7 @@ class Symanticizer:
 
             return self.cur_node
 
-        elif isinstance(self.cur_node, (NegNode, NotNode)):
+        if isinstance(self.cur_node, (NegNode, NotNode)):
             node = self.cur_node
 
             self.cur_node = node.value
@@ -268,22 +268,22 @@ class Symanticizer:
 
             return newNode
 
-        elif isinstance(self.cur_node, CallNode):
+        if isinstance(self.cur_node, CallNode):
             return self.simanticize_callNode()
 
-        elif isinstance(self.cur_node, (BreakNode, ContinueNode)):
+        if isinstance(self.cur_node, (BreakNode, ContinueNode)):
             return self.cur_node
 
-        elif isinstance(self.cur_node, IfElseBlock):
+        if isinstance(self.cur_node, IfElseBlock):
             return self.simanticize_if_elseBlock()
 
-        elif isinstance(self.cur_node, ElseBlock):
+        if isinstance(self.cur_node, ElseBlock):
             return self.simanticize_elseBlock()
 
-        elif isinstance(self.cur_node, WhileBlock):
+        if isinstance(self.cur_node, WhileBlock):
             return self.simanticize_whileBlock()
 
-        elif isinstance(self.cur_node, DefaultBlock):
+        if isinstance(self.cur_node, DefaultBlock):
             return self.cur_node
 
         else:
@@ -440,6 +440,8 @@ class Symanticizer:
 
         # the else block
         self.cur_node = if_block.else_block
+        res_else_block = None
+
         if isinstance(self.cur_node, IfElseBlock):
             res_else_block = self.simanticize_if_elseBlock()
 

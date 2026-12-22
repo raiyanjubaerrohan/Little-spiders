@@ -114,7 +114,7 @@ def render_text(src, diag, end_len):
         if end_len > len(str(row)):
             print(' '*(end_len - len(str(row))) + str(row+1) + '|' + src[row])
         else:
-            print(str(row) + '|' + src[row])
+            print(str(row+1) + '|' + src[row])
 
         # the indicator
         print(' '*(end_len) + '|', end='')

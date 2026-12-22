@@ -81,6 +81,7 @@ def isGreaterThanOrEqualsToStart(cur, start):
 
     return cur[1] >= start[1]
 
+
 def get_generator():
     n = 0
     while n < 10_000_000:
@@ -99,6 +100,7 @@ def name_generator():
 
 class Context:
     def __init__(self, builder, module):
+
         self.builder = builder
         self.function_ptr = {}
         self.merge_block = None
@@ -130,6 +132,14 @@ class Symbol:
         self.sp_type = sp_type
         self.ptr = None
 
+    def __eq__(self, other):
+        if isinstance(other, Symbol):
+            return self.name == other.name and self.sp_type == other.sp_type
+        return False
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
     def __repr__(self):
         return f"{self.name}=>({self.sp_type} at {self.ptr})"
 
@@ -148,3 +158,11 @@ class Container:
             if i == item:
                 return True
         return False
+
+    def __eq__(self, other):
+        if isinstance(other, Container):
+            return self.args == other.args
+        return False
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
