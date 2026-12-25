@@ -1,2 +1,3 @@
-let a : int ===> 489;
+let a: int [34];
+
 

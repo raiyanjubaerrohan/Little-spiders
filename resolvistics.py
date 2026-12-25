@@ -24,6 +24,7 @@ from nodes import (
 from utils import Symbol, T_POISON
 from diagnostical import Diagnostics
 
+
 class Resolver:
     def __init__(self, diagctx):
         self.cur_node = None
@@ -190,7 +191,7 @@ class Resolver:
         return type(tree)(cond_expr, nodes, else_block, tree.span)
 
     def resolve_var(self):
-        tree: VarAssignNode | VarFetchNode | VarDeclareNode = self.cur_node
+        tree = self.cur_node
 
         if isinstance(tree, VarAssignNode):
             self.cur_node = tree.expr
@@ -234,7 +235,7 @@ class Resolver:
 
         if isinstance(tree, VarDeclareNode):
             self.cur_node = tree.expr
-            temp_expr = self.resolve() if self.cur_node else 0
+            temp_expr = self.resolve() if self.cur_node is not None else None
             if temp_expr == T_POISON:
                 return T_POISON
 

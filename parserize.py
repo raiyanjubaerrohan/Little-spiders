@@ -172,6 +172,11 @@ class Parser:
             # there should not be another case left
         return left
 
+    def parse_prefix(self):
+        layers = []
+        pre_start_pos = self.start_pos
+
+
     def factor(self) -> Node | str:
 
         layers: list[tuple[Node, int | Span]] = []
@@ -562,7 +567,7 @@ class Parser:
             self.diagctx.emit(err)
             return T_POISON
 
-        if self.cur_tok.typer == "int" and self.cur_tok.value != 0:
+        if self.cur_tok.typer == "int" and self.cur_tok.value > 0:
             count = self.cur_tok.value
             self.next_tok()
 
@@ -578,8 +583,12 @@ class Parser:
             ))
             return T_POISON
 
-        if err := self.expect(T_RPAN3, isType=True):
-            self.diagctx.emit(err)
+        if self.cur_tok != T_RPAN3:
+            self.diagctx.emit(Diagnostics(
+                "we expectd to have a ] after a number, but we got this",
+                "P0555",
+                self.cur_tok.pos
+            ))
             return T_POISON
 
         last_pos = self.cur_tok.pos
@@ -740,14 +749,16 @@ class Parser:
             ))
             return T_POISON
 
+        # adjust expr
+        # if there is no type and variable type is a primitive one
+        if var_expr == 0 and isinstance(var_type, (IntType, FloatType)):
+            var_expr = ConstantNode(0, self.start_pos + last_pos)
+
         return VarDeclareNode(
             var_name.value,
             self.start_pos + last_pos,
             var_type if var_type else None,
-            var_expr if var_expr else ConstantNode(
-                0,
-                self.start_pos + last_pos
-            )
+            var_expr if var_expr else None
         )
 
     def parse_if(self) -> IfElseBlock | str:

@@ -435,9 +435,13 @@ class VarDeclareNode(Node):
             name=self.value.name
         )
 
-        varAssNode = VarAssignNode(self.value, self.expr, self.expr.span)
+        if self.expr is not None:
+            ctx = VarAssignNode(
+                self.value,
+                self.expr,
+                self.expr.span
+            ).codegen(ctx)
 
-        ctx = varAssNode.codegen(ctx)
         ctx.suc_value = self.value.ptr
 
         return ctx

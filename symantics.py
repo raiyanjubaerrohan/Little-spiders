@@ -103,26 +103,34 @@ class Symanticizer:
 
     def simanticize_varDecNode(self) -> VarDeclareNode | str:
         varDec = self.cur_node
-        self.cur_node = varDec.expr
 
-        expr = self.simanticize()
-        if expr == T_POISON:
-            return T_POISON
+        if varDec.expr is not None:
+            expr = self.simanticize()
+            if expr == T_POISON:
+                return T_POISON
 
-        self.cur_node = varDec
-        comp_res = self.make_compatible(expr)
-        if comp_res == T_POISON:
-            return T_POISON
+            self.cur_node = varDec
+            comp_res = self.make_compatible(expr)
+            if comp_res == T_POISON:
+                return T_POISON
 
-        # return a fresh one
-        newVarDec = VarDeclareNode(
-            varDec.value,
-            varDec.span,
-            comp_res.sp_type,
-            comp_res
-        )
+            # return a fresh one
+            newVarDec = VarDeclareNode(
+                varDec.value,
+                varDec.span,
+                comp_res.sp_type,
+                comp_res
+            )
 
-        newVarDec.value.sp_type = comp_res.sp_type
+            newVarDec.value.sp_type = comp_res.sp_type
+
+        else:
+            newVarDec = VarDeclareNode(
+                varDec.value,
+                varDec.span,
+                varDec.sp_type,
+                varDec.expr
+            )
 
         return newVarDec
 
